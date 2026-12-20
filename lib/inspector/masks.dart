@@ -46,27 +46,18 @@ List<dynamic> _transformMasks(List masks, Offset Function(Offset) transform) {
 }
 
 class _Masks extends StatelessWidget {
-  const _Masks(this.recipe, this.change, this.selected, this.select);
+  const _Masks(
+    this.recipe,
+    this.change,
+    this.selected,
+    this.select,
+    this.onClose,
+  );
+  final VoidCallback? onClose;
   final _Recipe recipe;
   final _Change change;
   final int selected;
   final ValueChanged<int> select;
-
-  Widget _types(ValueChanged<String> choose) => Row(
-    children: [
-      for (final entry in _maskTypes.entries) ...[
-        if (entry.key != 'radial') const SizedBox(width: 5),
-        Expanded(
-          child: _Button(
-            entry.value.$1,
-            () => choose(entry.key),
-            icon: entry.value.$2,
-            tooltip: 'Add ${entry.key} mask',
-          ),
-        ),
-      ],
-    ],
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -106,180 +97,264 @@ class _Masks extends StatelessWidget {
       write(next, done);
     }
 
-    _Adjustment adjust(String key, String label, {double min = 0}) {
+    _Adjustment adjust(
+      String key,
+      String label, {
+      double min = 0,
+      String? fieldLabel,
+    }) {
       final double fallback = key == 'feather' ? .5 : defaults[key];
       return _Adjustment(
         label,
         _number(mask[key], fallback) * 100,
         (value, done) => update({key: value / 100}, done),
         min: min,
+        fieldLabel: fieldLabel,
         neutral: fallback * 100,
         percent: true,
         decimals: 1,
       );
     }
 
+    Widget position(String label, String x, String y) {
+      final xEntry = adjust(x, '$label X', fieldLabel: 'X');
+      final yEntry = adjust(y, '$label Y', fieldLabel: 'Y');
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final scale = MediaQuery.textScalerOf(context).scale(15);
+            if (box.maxWidth < scale * 18) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: _caption),
+                  const SizedBox(height: 6),
+                  xEntry,
+                  const SizedBox(height: 6),
+                  yEntry,
+                ],
+              );
+            }
+            return Row(
+              children: [
+                SizedBox(width: 58, child: Text(label, style: _caption)),
+                Expanded(child: xEntry),
+                const SizedBox(width: 12),
+                Expanded(child: yEntry),
+              ],
+            );
+          },
+        ),
+      );
+    }
+
+    final large = MediaQuery.textScalerOf(context).scale(15) > 20;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Group('Add mask', LucideIcons.plus, [
-          _types(add),
-          const SizedBox(height: 12),
-          if (masks.isEmpty)
-            const Text(
-              'Choose a shape or brush, then position it on the photo.',
-              style: TextStyle(color: _muted, height: 1.5),
-            ),
-          for (int i = 0; i < masks.length; i++)
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(5),
-                    onTap: () => select(i),
-                    child: Container(
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 9),
-                      decoration: BoxDecoration(
-                        color: i == selected ? _line : null,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _maskTypes[masks[i]['type']]?.$2 ??
-                                LucideIcons.circleDashed,
-                            color: i == selected ? _accent : _muted,
-                            size: 15,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              '${_maskTypes[masks[i]['type']]?.$1 ?? 'Mask'} ${i + 1}',
-                              style: TextStyle(
-                                color: i == selected ? _text : _muted,
-                              ),
-                            ),
-                          ),
-                          if (i == selected)
-                            const Icon(
-                              LucideIcons.check,
-                              color: _accent,
-                              size: 14,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                _Button(
-                  'Delete mask ${i + 1}',
-                  () => remove(i),
-                  icon: LucideIcons.trash2,
+        _Heading(
+          'Masks',
+          onClose == null
+              ? null
+              : _Button(
+                  'Close masks',
+                  onClose,
+                  icon: LucideIcons.x,
                   iconOnly: true,
                   filled: false,
                 ),
-              ],
-            ),
-        ]),
-        if (hasSelection) ...[
-          _Group('Shape', LucideIcons.scan, [
-            Row(
-              children: [
-                Expanded(
-                  child: PopupMenuButton<String>(
-                    tooltip: 'Change mask type',
-                    initialValue: type,
-                    color: _panel,
-                    onSelected: (t) {
-                      if (t != type) update(_geometry(t), true);
-                    },
-                    itemBuilder: (_) => [
-                      for (final entry in _maskTypes.entries)
-                        PopupMenuItem(
-                          value: entry.key,
-                          height: 34,
-                          child: Row(
+        ),
+        Padding(
+          padding: _inset,
+          child: LayoutBuilder(
+            builder: (context, size) {
+              return Wrap(
+                children: [
+                  for (final entry in _maskTypes.entries)
+                    SizedBox(
+                      width: large ? size.maxWidth : size.maxWidth / 3,
+                      child: Tooltip(
+                        message: 'Add ${entry.key} mask',
+                        child: TextButton(
+                          onPressed: () => add(entry.key),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 2,
+                              vertical: 12,
+                            ),
+                            foregroundColor: _text,
+                          ),
+                          child: Flex(
+                            mainAxisSize: MainAxisSize.min,
+                            direction: large ? Axis.horizontal : Axis.vertical,
                             children: [
-                              Icon(entry.value.$2, size: 14, color: _muted),
-                              const SizedBox(width: 10),
+                              Icon(entry.value.$2, size: 22),
+                              const SizedBox(width: 10, height: 8),
                               Text(
                                 entry.value.$1,
-                                style: const TextStyle(
-                                  fontFamily: 'Segoe UI',
-                                  color: _text,
-                                  fontSize: 12,
-                                ),
+                                style: const TextStyle(fontSize: 15),
                               ),
                             ],
                           ),
                         ),
-                    ],
-                    child: Container(
-                      height: 32,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: _well,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(_maskTypes[type]?.$1 ?? 'Mask')),
-                          const Icon(
-                            LucideIcons.chevronDown,
-                            size: 14,
-                            color: _muted,
-                          ),
-                        ],
                       ),
                     ),
+                ],
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Divider(height: 12, color: _line),
+              const SizedBox(height: 12),
+              if (masks.isEmpty)
+                const Text(
+                  'Use Radial for a subject, Linear for a gradual change or Brush to paint an area.',
+                  style: _caption,
+                ),
+              for (int i = 0; i < masks.length; i++)
+                Material(
+                  color: i == selected ? studio.raised : Colors.transparent,
+                  borderRadius: BorderRadius.circular(7),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: i == selected,
+                          child: InkWell(
+                            onTap: () => select(i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 13,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    _maskTypes[masks[i]['type']]?.$2 ??
+                                        LucideIcons.circleDashed,
+                                    color: i == selected ? _text : _muted,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      '${_maskTypes[masks[i]['type']]?.$1 ?? 'Mask'} ${i + 1}',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        color: i == selected ? _text : _muted,
+                                        fontWeight: i == selected
+                                            ? FontWeight.w500
+                                            : FontWeight.normal,
+                                      ),
+                                    ),
+                                  ),
+                                  if (i == selected)
+                                    const Icon(
+                                      LucideIcons.check,
+                                      color: _accent,
+                                      size: 18,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (i == selected)
+                        PopupMenuButton<String>(
+                          tooltip: 'Change mask type',
+                          initialValue: type,
+                          color: _panel,
+                          icon: const Icon(
+                            LucideIcons.chevronDown,
+                            size: 18,
+                            color: _muted,
+                          ),
+                          onSelected: (t) {
+                            if (t != type) update(_geometry(t), true);
+                          },
+                          itemBuilder: (_) => [
+                            for (final entry in _maskTypes.entries)
+                              PopupMenuItem(
+                                value: entry.key,
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      entry.value.$2,
+                                      size: 18,
+                                      color: _muted,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(entry.value.$1),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      _Button(
+                        'Delete mask ${i + 1}',
+                        () => remove(i),
+                        icon: LucideIcons.trash2,
+                        iconOnly: true,
+                        filled: false,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: _Button(
-                    'Invert',
-                    () => update({'invert': !invert}, true),
-                    icon: invert ? LucideIcons.check : LucideIcons.contrast,
-                    selected: invert,
+              if (hasSelection) ...[
+                const SizedBox(height: 18),
+                Text(switch (type) {
+                  'brush' =>
+                    'Drag on the photo to paint. Lift and drag again to add a stroke.',
+                  'linear' =>
+                    'Drag either pin to move the gradient, or enter its start and end points.',
+                  _ =>
+                    'Drag the center to move the mask or its edge to resize it.',
+                }, style: _caption),
+                const SizedBox(height: 16),
+                if (type != 'brush')
+                  position(type == 'linear' ? 'Start' : 'Center', 'x', 'y'),
+                if (type == 'linear')
+                  position('End', 'x2', 'y2')
+                else ...[
+                  adjust('radius', 'Radius', min: .1),
+                  adjust('feather', 'Feather'),
+                ],
+                if (type == 'brush' &&
+                    mask['points'] is List &&
+                    mask['points'].isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _Button(
+                    'Clear strokes',
+                    () =>
+                        update({'points': const [], 'breaks': const []}, true),
+                    icon: LucideIcons.rotateCcw,
                   ),
+                ],
+                CheckboxListTile(
+                  value: invert,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                    'Invert',
+                    style: TextStyle(fontSize: 15, color: _text),
+                  ),
+                  onChanged: (value) =>
+                      update({'invert': value ?? false}, true),
                 ),
               ],
-            ),
-            const SizedBox(height: 8),
-            if (type != 'brush') ...[
-              adjust('x', type == 'linear' ? 'Start X' : 'Center X'),
-              adjust('y', type == 'linear' ? 'Start Y' : 'Center Y'),
             ],
-            if (type == 'linear') ...[
-              adjust('x2', 'End X'),
-              adjust('y2', 'End Y'),
-            ] else ...[
-              adjust('radius', 'Radius', min: .1),
-              adjust('feather', 'Feather'),
-            ],
-            if (type == 'brush') ...[
-              const SizedBox(height: 8),
-              if (mask['points'] is List && mask['points'].isNotEmpty)
-                _Button(
-                  'Clear strokes',
-                  () => update({'points': const [], 'breaks': const []}, true),
-                )
-              else
-                const Text(
-                  'Paint on the photo to define the mask.',
-                  style: TextStyle(color: _muted),
-                ),
-            ],
-          ]),
-          _adjustments(
-            'Adjustments',
-            LucideIcons.slidersHorizontal,
-            _local,
-            mask,
-            update,
           ),
-        ],
+        ),
+        if (hasSelection)
+          _adjustments('Local adjustments', _local, mask, update),
       ],
     );
   }

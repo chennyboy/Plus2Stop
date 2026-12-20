@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 import 'backup.dart';
-import 'chrome.dart';
+import 'dialogs.dart' show StudioDialog;
+import 'theme.dart';
 import 'edits.dart';
 import 'jobs.dart';
 import 'library/catalog.dart';
@@ -29,7 +30,11 @@ class CatalogCare extends StatefulWidget {
   State<CatalogCare> createState() => _CatalogCareState();
 }
 
+enum _Section { originals, backup, restore }
+
 class _CatalogCareState extends State<CatalogCare> {
+  _Section section = _Section.originals;
+  double? progress;
   bool running = false, stop = false, scanning = false, failed = false;
   String status = '';
   final problems = <int, String>{};
@@ -38,6 +43,7 @@ class _CatalogCareState extends State<CatalogCare> {
   Future<void> _run(Future<void> Function() job) async {
     if (running) return;
     setState(() {
+      progress = null;
       running = true;
       failed = stop = false;
       status = '';
@@ -60,10 +66,14 @@ class _CatalogCareState extends State<CatalogCare> {
       await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(title),
-          content: SizedBox(width: 440, child: Text(description, style: text)),
+          title: DialogHeading(LucideIcons.triangleAlert, title),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(child: Text(description, style: text)),
+          ),
           actions: [
             TextButton(
+              autofocus: true,
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Cancel'),
             ),
@@ -122,9 +132,10 @@ class _CatalogCareState extends State<CatalogCare> {
     for (final photo in items) {
       if (stop || !mounted) break;
       if (checked % 10 == 0) {
-        setState(
-          () => status = 'Checking originals  ·  $checked / ${items.length}',
-        );
+        setState(() {
+          progress = checked / items.length;
+          status = 'Checking originals  ·  $checked / ${items.length}';
+        });
       }
       try {
         if (!await File(photo.path).exists()) {
@@ -191,169 +202,244 @@ class _CatalogCareState extends State<CatalogCare> {
     String button,
     Future<void> Function() job, {
     bool primary = false,
-  }) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Row(
-      children: [
-        Icon(icon, size: 19, color: gold),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: text.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              Text(
-                detail,
-                style: small,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+    Widget? extra,
+    bool warning = false,
+  }) {
+    final run = running ? null : () => _run(job);
+    final control = primary
+        ? FilledButton(onPressed: run, child: Text(button))
+        : OutlinedButton(onPressed: run, child: Text(button));
+    final stacked = MediaQuery.textScalerOf(context).scale(15) > 19;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(icon, size: 21, color: warning ? accent : dust),
           ),
-        ),
-        gap,
-        if (primary)
-          FilledButton(
-            onPressed: running ? null : () => _run(job),
-            child: Text(button),
-          )
-        else
-          OutlinedButton(
-            onPressed: running ? null : () => _run(job),
-            child: Text(button),
-          ),
-      ],
-    ),
-  );
-  @override
-  Widget build(BuildContext context) {
-    final recent = vault.recent;
-    final ids = problems.keys.toList();
-    return PopScope(
-      canPop: !running,
-      child: AlertDialog(
-        title: Text(recovery ? 'Recover a catalog' : 'Catalog care'),
-        content: SizedBox(
-          width: 585,
-          height: 418,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!recovery)
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  '${widget.catalog!.photos.length} photos   ·   ${vault.active}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: small,
-                ),
-              if (running)
-                const LinearProgressIndicator(minHeight: 2)
-              else
-                const SizedBox(height: 2),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: 1 + ids.length,
-                  itemBuilder: (context, index) {
-                    if (index > 0) {
-                      final id = ids[index - 1];
-                      final photo = widget.catalog!.byId(id)!;
-                      return _row(
-                        LucideIcons.triangleAlert,
-                        '${photo.name}   ·   ${problems[id]}',
-                        photo.path,
-                        photo.digest == null ? 'Review' : 'Locate',
-                        () => _fix(photo),
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!recovery) ...[
-                          _row(
-                            LucideIcons.databaseBackup,
-                            'Back up catalog',
-                            'Includes edits, history, albums and queue. Back up your original photos separately.',
-                            'Back up now',
-                            () => _save(),
-                            primary: true,
-                          ),
-                          TextButton.icon(
-                            icon: const Icon(LucideIcons.folderOpen, size: 16),
-                            label: const Text('Back up to another drive…'),
-                            onPressed: running
-                                ? null
-                                : () => _run(() => _save(external: true)),
-                          ),
-                          const Divider(),
-                        ],
-                        if (recent.isNotEmpty)
-                          _row(
-                            LucideIcons.history,
-                            'Latest local backup',
-                            _stamp(recent.first),
-                            'Restore',
-                            () => _restore(from: recent.first),
-                          ),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            TextButton.icon(
-                              icon: const Icon(
-                                LucideIcons.folderOpen,
-                                size: 16,
-                              ),
-                              label: const Text('Choose backup folder…'),
-                              onPressed: running
-                                  ? null
-                                  : () => _run(() => _restore()),
-                            ),
-                            if (!recovery && vault.previous != null)
-                              TextButton(
-                                onPressed: running
-                                    ? null
-                                    : () =>
-                                          _run(() => _restore(previous: true)),
-                                child: const Text('Return to previous catalog'),
-                              ),
-                          ],
-                        ),
-                        if (!recovery) ...[
-                          const Divider(),
-                          _row(
-                            LucideIcons.scanSearch,
-                            'Verify originals',
-                            'Check every file against its saved identity. Review missing, replaced or older sources below.',
-                            'Check files',
-                            _check,
-                          ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ),
-              if (status.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  color: base,
-                  child: SelectableText(
-                    status,
-                    style: small.copyWith(
-                      color: failed ? Colors.orangeAccent : gold,
-                    ),
-                    maxLines: 3,
+                  label,
+                  style: text.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 17,
                   ),
                 ),
-            ],
+                const SizedBox(height: 5),
+                Tooltip(
+                  message: detail,
+                  child: Text(
+                    detail,
+                    style: small.copyWith(height: 1.45),
+                    maxLines: warning ? 3 : null,
+                    overflow: warning ? TextOverflow.ellipsis : null,
+                  ),
+                ),
+                ?extra,
+                if (stacked) ...[const SizedBox(height: 12), control],
+              ],
+            ),
           ),
+          if (!stacked) ...[const SizedBox(width: 16), control],
+        ],
+      ),
+    );
+  }
+
+  Widget _link(String label, Future<void> Function() job) => TextButton(
+    style: TextButton.styleFrom(
+      minimumSize: const Size(0, 42),
+      foregroundColor: ink,
+      padding: EdgeInsets.zero,
+    ),
+    onPressed: running ? null : () => _run(job),
+    child: Text(label),
+  );
+
+  Widget _sections() => SegmentedButton<_Section>(
+    segments: const [
+      ButtonSegment(value: _Section.originals, label: Text('Originals')),
+      ButtonSegment(value: _Section.backup, label: Text('Backup')),
+      ButtonSegment(value: _Section.restore, label: Text('Restore')),
+    ],
+    selected: {section},
+    showSelectedIcon: false,
+    expandedInsets: EdgeInsets.zero,
+    style: SegmentedButton.styleFrom(
+      selectedBackgroundColor: const Color(0xff454549),
+      selectedForegroundColor: ink,
+      foregroundColor: dust,
+      backgroundColor: base,
+      textStyle: text.copyWith(fontWeight: FontWeight.w500),
+      minimumSize: const Size(0, 42),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      side: line,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
+    onSelectionChanged: running
+        ? null
+        : (values) => setState(() {
+            section = values.single;
+            status = '';
+            failed = false;
+          }),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final latest = vault.recent.firstOrNull;
+    final count = widget.catalog?.photos.length ?? 0;
+    final ids = problems.keys.toList();
+    final current = recovery ? _Section.restore : section;
+    final main = switch (current) {
+      _Section.originals => _row(
+        LucideIcons.scanSearch,
+        'Verify originals',
+        'Check for missing or changed files. Plus2Stop verifies a file before reconnecting it. Edits and ratings stay with the photo.',
+        'Check files',
+        _check,
+      ),
+      _Section.backup => _row(
+        LucideIcons.databaseBackup,
+        'Back up catalog',
+        'Includes edits, history, albums and the export queue. Back up originals and sidecars separately.',
+        'Back up now',
+        () => _save(),
+        primary: true,
+        extra: _link('Back up to another drive…', () => _save(external: true)),
+      ),
+      _Section.restore => _row(
+        LucideIcons.history,
+        'Restore catalog',
+        latest == null
+            ? 'Choose a folder with a Plus2Stop backup.'
+            : 'Latest local backup  ·  ${_stamp(latest)}',
+        latest == null ? 'Choose folder…' : 'Restore',
+        () => _restore(from: latest),
+        primary: recovery,
+        extra: Wrap(
+          spacing: 16,
+          children: [
+            if (latest != null)
+              _link('Choose backup folder…', () => _restore()),
+            if (!recovery && vault.previous != null)
+              _link(
+                'Return to previous catalog',
+                () => _restore(previous: true),
+              ),
+          ],
+        ),
+      ),
+    };
+    return PopScope(
+      canPop: !running,
+      child: StudioDialog(
+        title: recovery ? 'Recover a catalog' : 'Catalog care',
+        icon: LucideIcons.database,
+        width: 654,
+        onClose: widget.close,
+        canClose: !running,
+        scrollBody: false,
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!recovery) ...[_sections(), const SizedBox(height: 12)],
+            if (running) LinearProgressIndicator(value: progress, minHeight: 3),
+            Flexible(
+              child: ListView.builder(
+                key: ValueKey(current),
+                shrinkWrap: true,
+                itemCount: 1 + (current == _Section.originals ? ids.length : 0),
+                itemBuilder: (context, i) {
+                  if (i != 0) {
+                    final id = ids[i - 1];
+                    final photo = widget.catalog!.byId(id)!;
+                    return Column(
+                      children: [
+                        const Divider(height: 1),
+                        _row(
+                          LucideIcons.triangleAlert,
+                          photo.name,
+                          '${problems[id]}\n${photo.path}',
+                          photo.digest == null ? 'Review' : 'Locate original',
+                          () => _fix(photo),
+                          warning: true,
+                        ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (recovery)
+                        const Text(
+                          'Choose a trusted backup to open a separate copy of your catalog. Your existing files stay in place.',
+                          style: text,
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            children: [
+                              Text(
+                                '$count ${count == 1 ? 'photo' : 'photos'}',
+                                style: text,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Tooltip(
+                                  message: vault.active,
+                                  child: Text(
+                                    vault.active,
+                                    style: small,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const Divider(height: 1),
+                      main,
+                      if (status.isNotEmpty)
+                        Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: base,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: SelectableText(
+                              status,
+                              style: small.copyWith(
+                                color: failed
+                                    ? Theme.of(context).colorScheme.error
+                                    : ink,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
         actions: [
           if (scanning)
-            TextButton(
-              onPressed: () => setState(() => stop = true),
-              child: const Text('Stop check'),
+            OutlinedButton(
+              onPressed: stop ? null : () => setState(() => stop = true),
+              child: Text(stop ? 'Stopping…' : 'Stop check'),
             ),
           TextButton(
             onPressed: running ? null : widget.close,

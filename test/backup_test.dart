@@ -13,6 +13,10 @@ void main() {
     final env = {'LOCALAPPDATA': dir.path};
     final legacy = p.join(dir.path, 'LumaForge');
     final current = p.join(dir.path, 'Plus2Stop');
+    expect(
+      Vault.defaultHome({'HOME': dir.path}),
+      p.join(dir.path, 'Library', 'Application Support', 'Plus2Stop'),
+    );
     expect(Vault.defaultHome(env), current);
     Directory(legacy).createSync();
     expect(Vault.defaultHome(env), legacy);

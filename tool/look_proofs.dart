@@ -7,7 +7,7 @@ import 'package:plus2stop/looks/catalog.dart';
 // One native worker. Originals are read only, proof paths stay under local/.
 Future<void> main(List<String> args) async {
   final worker = await Process.start(
-    'engine/target/release/plus2stop_engine.exe',
+    'engine/target/release/${ImageWorker.binaryName}',
     [],
   );
   final stream = EngineStream(worker.stdout);

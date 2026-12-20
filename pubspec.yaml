@@ -1,5 +1,5 @@
 name: plus2stop
-description: A local-first photographic darkroom for Windows.
+description: A local-first photographic darkroom for Windows and macOS.
 publish_to: none
 version: 0.6.1+9
 environment:
@@ -23,3 +23,5 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
+  assets:
+    - docs/plus2stop.png

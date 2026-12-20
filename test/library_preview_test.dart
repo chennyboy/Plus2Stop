@@ -1,4 +1,4 @@
-// Optional Windows visual QA: pass --dart-define=LIBRARY_QA=<temp directory>
+// Optional desktop visual QA: pass --dart-define=LIBRARY_QA=<temp directory>
 // containing photos.json: [{path,thumbnail,width,height}, ...] (15+ samples).
 import 'dart:convert';
 import 'dart:io';
@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plus2stop/library/library.dart';
+import 'package:plus2stop/theme.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -24,15 +25,25 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await tester.runAsync(() async {
-      final segoe = FontLoader('Segoe UI');
-      for (final file in ['segoeui', 'seguisb', 'segoeuib']) {
-        segoe.addFont(
+      if (Platform.isWindows) {
+        final segoe = FontLoader('Segoe UI');
+        for (final file in ['segoeui', 'seguisb', 'segoeuib']) {
+          segoe.addFont(
+            File(
+              'C:/Windows/Fonts/$file.ttf',
+            ).readAsBytes().then(ByteData.sublistView),
+          );
+        }
+        await segoe.load();
+      } else if (Platform.isMacOS) {
+        final system = FontLoader('System');
+        system.addFont(
           File(
-            'C:/Windows/Fonts/$file.ttf',
+            '/System/Library/Fonts/SFNS.ttf',
           ).readAsBytes().then(ByteData.sublistView),
         );
+        await system.load();
       }
-      await segoe.load();
       await (FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(
             rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'),
           ))
@@ -41,14 +52,14 @@ void main() {
         'MaterialIcons',
       )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     });
+    final theme = darkTheme();
     final app = MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xffe6b878),
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: Platform.isMacOS
+          ? theme.copyWith(
+              textTheme: theme.textTheme.apply(fontFamily: 'System'),
+            )
+          : theme,
       home: RepaintBoundary(
         key: key,
         child: LibraryView(

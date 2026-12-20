@@ -54,7 +54,7 @@ class _NavigatorMap extends StatelessWidget {
                   ),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      border: Border.all(color: gold, width: 1.5),
+                      border: Border.all(color: accent, width: 1.5),
                       color: Colors.white12,
                     ),
                   ),
@@ -70,87 +70,258 @@ class _NavigatorMap extends StatelessWidget {
 
 extension _Darkroom on _StudioState {
   void _toggle(String name) {
+    if (name == 'Looks' && preview.error != null) return;
+    final opening = drawer != name;
+    _commitDraft();
     if (_candidate != null) _tryLook(null);
-    if (name == 'Looks') {
-      if (drawer != name) preview.timeLook('proof');
-      _commitDraft();
-      _tool('edit');
+    if (opening) {
+      _tool('');
+      if (name == 'Looks') preview.timeLook('proof');
     }
-    drawer = drawer == name ? '' : name;
+    drawer = opening ? name : '';
     _rebuild();
   }
 
-  Widget _rail() {
-    return Container(
-      width: 50,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
-        color: panel,
-        border: Border(right: line),
-      ),
-      child: Column(
-        children: [
-          for (final item in [
-            ('Looks', LucideIcons.wandSparkles),
-            ('Versions', LucideIcons.layers),
-            ('History', LucideIcons.history),
-            ('Info', LucideIcons.info),
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: action(
-                item.$2,
-                item.$1,
-                () => _toggle(item.$1),
-                active: drawer == item.$1,
-                height: 36,
-                size: 18,
+  Widget _viewRail(bool stripVisible) {
+    final loaded = preview.image != null && preview.error == null;
+    final compact = MediaQuery.sizeOf(context).height < 700;
+    return Material(
+      color: toolRail,
+      child: SizedBox(
+        width: 60,
+        child: Column(
+          children: [
+            const SizedBox(height: 16),
+            railButton(LucideIcons.columns2, 'Compare photos   Q', _survey),
+            const Spacer(),
+            railButton(
+              LucideIcons.plus,
+              'Zoom in',
+              !loaded || viewport.zoom >= viewport.ceiling
+                  ? null
+                  : () => viewport.setZoom(viewport.zoom * 1.4),
+            ),
+            const SizedBox(height: 2),
+            railButton(
+              LucideIcons.scan,
+              'Fit   F',
+              loaded ? viewport.fit : null,
+            ),
+            const SizedBox(height: 2),
+            railButton(
+              LucideIcons.minus,
+              'Zoom out',
+              !loaded || viewport.zoom <= 1
+                  ? null
+                  : () => viewport.setZoom(viewport.zoom / 1.4),
+            ),
+            Divider(indent: 13, endIndent: 13, height: stripVisible ? 52 : 26),
+            Semantics(
+              toggled: stripVisible,
+              child: railButton(
+                LucideIcons.panelBottom,
+                stripVisible ? 'Hide filmstrip' : 'Show filmstrip',
+                () {
+                  film = !stripVisible;
+                  _rebuild();
+                },
               ),
             ),
-          action(
-            exchanging ? LucideIcons.clock : LucideIcons.fileJson,
-            'Portable edits   Ctrl+S',
-            exchanging ? null : _exchange,
-            height: 36,
-            size: 18,
-          ),
-          const SizedBox(height: 8),
-          action(
-            LucideIcons.pipette,
-            'Sample neutral gray   W',
-            _pick,
-            active: picking,
-            height: 36,
-            size: 18,
-          ),
-          const SizedBox(height: 8),
-          action(
-            LucideIcons.triangleAlert,
-            'Output clipping   J',
-            _warn,
-            active: warnings,
-            height: 36,
-            size: 18,
-          ),
-          const Spacer(),
-          action(
-            LucideIcons.copy,
-            'Copy look   Ctrl+C',
-            _copy,
-            height: 36,
-            size: 18,
-          ),
-          action(
-            LucideIcons.clipboardPaste,
-            'Paste look   Ctrl+V',
-            copied == null ? null : _paste,
-            height: 36,
-            size: 18,
-          ),
-        ],
+            SizedBox(height: stripVisible ? (compact ? 17 : 27) : 14),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _toolMenu() {
+    PopupMenuItem<VoidCallback> entry(
+      IconData icon,
+      String label,
+      VoidCallback? run, {
+      bool? checked,
+    }) => PopupMenuItem<VoidCallback>(
+      value: run,
+      enabled: run != null,
+      child: Semantics(
+        checked: checked,
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: run == null ? dust : ink),
+            const SizedBox(width: 12),
+            Expanded(child: Text(shortcut(label))),
+            if (checked == true) ...[
+              gap,
+              const Icon(LucideIcons.check, size: 18, color: accent),
+            ],
+          ],
+        ),
+      ),
+    );
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'More editing tools',
+      icon: const Icon(LucideIcons.ellipsis, size: 22, color: ink),
+      constraints: const BoxConstraints(minWidth: 300, maxWidth: 354),
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        entry(
+          LucideIcons.pipette,
+          'Sample neutral gray   W',
+          preview.error == null ? _pick : null,
+          checked: picking,
+        ),
+        entry(
+          LucideIcons.triangleAlert,
+          'Output clipping   J',
+          preview.error == null ? _warn : null,
+          checked: warnings,
+        ),
+        entry(
+          LucideIcons.chevronsRight,
+          'Auto-advance   A',
+          catalog.toggleAdvance,
+          checked: catalog.advance,
+        ),
+        const PopupMenuDivider(),
+        entry(LucideIcons.copy, 'Copy look   Ctrl+C', _copy),
+        entry(
+          LucideIcons.clipboardPaste,
+          'Paste look   Ctrl+V',
+          copied == null ? null : _paste,
+        ),
+        entry(
+          LucideIcons.listChecks,
+          'Paste settings   Ctrl+Shift+V',
+          copied == null ? null : () => _paste(selective: true),
+        ),
+        const PopupMenuDivider(),
+        entry(
+          LucideIcons.fileText,
+          'Portable edits   Ctrl+S',
+          exchanging ? null : _exchange,
+        ),
+      ],
+    );
+  }
+
+  Widget _toolRail() {
+    final available = preview.error == null;
+    final editing = tool == 'edit' && drawer.isEmpty && available;
+    Widget toggle(String id, IconData icon, String hint) {
+      final active = drawer.isEmpty && tool == id;
+      return railButton(
+        icon,
+        hint,
+        available ? () => _tool(active ? '' : id) : null,
+        selected: active && available,
+      );
+    }
+
+    return Material(
+      color: toolRail,
+      child: SizedBox(
+        width: 60,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.only(top: 16),
+                child: Column(
+                  children: [
+                    railButton(
+                      LucideIcons.swatchBook,
+                      'Looks   L',
+                      available ? () => _toggle('Looks') : null,
+                      selected: drawer == 'Looks' && available,
+                    ),
+                    const SizedBox(height: 7),
+                    Semantics(
+                      label: 'Edit   E',
+                      child: toggle(
+                        'edit',
+                        LucideIcons.slidersHorizontal,
+                        editing ? 'Hide inspector' : 'Show inspector',
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    toggle('crop', LucideIcons.crop, 'Crop   C'),
+                    const SizedBox(height: 7),
+                    toggle('mask', LucideIcons.circleDashed, 'Masks   M'),
+                    const Divider(height: 32, indent: 13, endIndent: 13),
+                    railButton(
+                      LucideIcons.history,
+                      'History   H',
+                      () => _toggle('History'),
+                      selected: drawer == 'History',
+                    ),
+                    const SizedBox(height: 7),
+                    railButton(
+                      LucideIcons.layers,
+                      'Versions',
+                      () => _toggle('Versions'),
+                      selected: drawer == 'Versions',
+                    ),
+                    const SizedBox(height: 7),
+                    SizedBox.square(dimension: 44, child: _toolMenu()),
+                  ],
+                ),
+              ),
+            ),
+            railButton(LucideIcons.tag, 'Add tag', _addTag),
+            const SizedBox(height: 8),
+            railButton(
+              LucideIcons.info,
+              'Photo info',
+              () => _toggle('Info'),
+              selected: drawer == 'Info',
+            ),
+            const SizedBox(height: 27),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addTag() async {
+    final item = photo!;
+    final tag = await nameDialog(context, 'Add tag', item.tags.toSet());
+    if (!mounted || tag == null || catalog.byId(item.id) == null) return;
+    catalog.tagMany([item.id], tag);
+    _snack('Added tag “$tag”');
+  }
+
+  Widget _tags(Photo item) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('Tags', style: text)),
+            action(LucideIcons.plus, 'Tag this photo', _addTag),
+          ],
+        ),
+        if (item.tags.isEmpty)
+          const Text('No tags yet', style: small)
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final tag in item.tags)
+                InputChip(
+                  label: Text(tag, overflow: TextOverflow.ellipsis),
+                  deleteIcon: const Icon(LucideIcons.x, size: 16),
+                  deleteButtonTooltipMessage: 'Remove tag $tag',
+                  onDeleted: () =>
+                      catalog.tagMany([item.id], tag, remove: true),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
 
   Widget _drawer() {
     final item = photo!;
@@ -194,7 +365,9 @@ extension _Darkroom on _StudioState {
         },
       );
     }
-    final entries = book.versions(item.id);
+    final entries = drawer == 'Versions'
+        ? book.versions(item.id)
+        : const <Checkpoint>[];
     final h = history!;
     Widget tile(
       String label,
@@ -202,132 +375,220 @@ extension _Darkroom on _StudioState {
       VoidCallback tap, {
       bool selected = false,
       VoidCallback? remove,
+      String? value,
     }) => ListTile(
-      dense: true,
-      minLeadingWidth: 18,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-      visualDensity: VisualDensity.compact,
-      leading: Icon(icon, size: 15, color: selected ? gold : dust),
+      minLeadingWidth: 20,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      leading: Icon(icon, size: 19, color: selected ? accent : dust),
       title: Text(
         label,
-        style: text.copyWith(color: selected ? gold : ink),
+        style: text.copyWith(color: selected ? ink : dust),
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       onTap: tap,
       selected: selected,
-      selectedTileColor: gold.withValues(alpha: .08),
-      trailing: remove == null
+      selectedTileColor: selectedSurface,
+      trailing: remove != null
+          ? action(LucideIcons.trash2, 'Delete $label', remove)
+          : value == null
           ? null
-          : action(LucideIcons.trash2, 'Delete $label', remove),
+          : Text(
+              value,
+              style: text.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
     );
-    return Container(
-      width: 212,
-      decoration: const BoxDecoration(
-        color: panel,
-        border: Border(right: line),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(15, 8, 6, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      drawer,
-                      style: text.copyWith(fontWeight: FontWeight.w600),
+    return Material(
+      color: panel,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 12, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    drawer == 'Info' ? 'Photo info' : drawer,
+                    style: text.copyWith(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  action(LucideIcons.x, 'Hide panel', () => _toggle(drawer)),
-                ],
-              ),
+                ),
+                action(LucideIcons.x, 'Hide panel', () => _toggle(drawer)),
+              ],
             ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                children: [
-                  if (drawer == 'Info') ...[
-                    for (final entry in {
-                      'File': item.name,
-                      'Folder': p.dirname(item.path),
-                      ...item.metadata,
-                    }.entries)
-                      if (entry.value != null &&
-                          entry.key != 'bytes' &&
-                          entry.key != 'histogram')
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(15, 6, 15, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.key.toUpperCase(),
-                                style: small.copyWith(
-                                  fontSize: 10,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              SelectableText('${entry.value}', style: text),
-                            ],
-                          ),
-                        ),
-                  ] else if (drawer == 'History') ...[
-                    for (int i = h.entries.length - 1; i >= 0; i--)
-                      tile(
-                        h.entries[i].name,
-                        h.index == i ? LucideIcons.check : LucideIcons.clock,
-                        () => _restore(i),
-                        selected: h.index == i,
-                      ),
-                  ] else ...[
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView(
+              key: PageStorageKey('photo-$drawer'),
+              primary: false,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              children: [
+                if (drawer == 'Info') ...[
+                  _infoBlock(LucideIcons.fileImage, 'File', {
+                    'Name': item.name,
+                    'Dimensions':
+                        '${item.metadata['width']} × ${item.metadata['height']}',
+                    'Profile': item.metadata['color'],
+                    'Folder': p.dirname(item.path),
+                  }),
+                  const Divider(height: 24),
+                  _infoBlock(LucideIcons.camera, 'Capture', {
+                    'Camera': item.metadata['camera'],
+                    'Lens': item.metadata['lens'],
+                    'Captured': item.metadata['taken']?.toString().replaceFirst(
+                      'T',
+                      ' ',
+                    ),
+                    'Aperture': item.metadata['aperture'] == null
+                        ? null
+                        : 'ƒ/${item.metadata['aperture']}',
+                    'Shutter': item.metadata['shutter'] == null
+                        ? null
+                        : '${item.metadata['shutter']} s',
+                    'ISO': item.metadata['iso'],
+                  }),
+                  const Divider(height: 24),
+                  _tags(item),
+                ] else if (drawer == 'History') ...[
+                  for (int i = h.entries.length - 1; i >= 0; i--)
+                    tile(
+                      h.entries[i].name,
+                      h.index == i ? LucideIcons.check : LucideIcons.clock,
+                      () => _restore(i),
+                      selected: h.index == i,
+                      value: _historyValue(h.entries[i]),
+                    ),
+                ] else ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    child: action(
+                      LucideIcons.plus,
+                      'Save all edits',
+                      () => _name(false),
+                      label: 'Save version',
+                      filled: true,
+                    ),
+                  ),
+                  if (entries.isEmpty)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: action(
-                        LucideIcons.plus,
-                        'Save all edits',
-                        () => _name(false),
-                        label: 'Save version',
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'Keep alternate edits of this photo, without duplicating the file.',
+                        style: small,
                       ),
                     ),
-                    if (entries.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          'Keep alternate edits of this photo, without duplicating the file.',
-                          style: small,
-                        ),
-                      ),
-                    for (final entry in entries)
-                      tile(
-                        entry.name,
-                        LucideIcons.layers,
-                        () => _change(entry.recipe, true, entry.name),
-                        remove: () {
-                          final id = item.id;
-                          book.remove(id, entry.name);
-                          _rebuild();
-                          _snack(
-                            'Removed ${entry.name}',
-                            action: SnackBarAction(
-                              label: 'Undo',
-                              onPressed: () {
-                                book.save(id, entry.name, entry.recipe);
-                                _rebuild();
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                  ],
+                  for (final entry in entries)
+                    tile(
+                      entry.name,
+                      LucideIcons.layers,
+                      () => _change(entry.recipe, true, entry.name),
+                      remove: () {
+                        final id = item.id;
+                        book.remove(id, entry.name);
+                        _rebuild();
+                        _snack(
+                          'Removed ${entry.name}',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () {
+                              if (catalog.byId(id) == null ||
+                                  book
+                                      .versions(id)
+                                      .any(
+                                        (v) =>
+                                            v.name.toLowerCase() ==
+                                            entry.name.toLowerCase(),
+                                      )) {
+                                return;
+                              }
+                              book.save(id, entry.name, entry.recipe);
+                              _rebuild();
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String? _historyValue(Checkpoint step) {
+    final key = step.name.toLowerCase();
+    final amount = step.recipe[key];
+    if (amount is! num) return null;
+    final digits = key == 'exposure' || key == 'angle' ? 2 : 0;
+    return '${amount > 0 ? '+' : ''}${amount.toStringAsFixed(digits)}';
+  }
+
+  Widget _infoBlock(IconData icon, String title, Map<String, Object?> values) {
+    final fields = values.entries.where(
+      (e) => e.value != null && e.value != '',
+    );
+    final stack = MediaQuery.textScalerOf(context).scale(15) >= 22;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: dust),
+                gap,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: text.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (fields.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text('No capture data available', style: small),
+            ),
+          for (final entry in fields) ...[
+            const SizedBox(height: 16),
+            if (stack || entry.key == 'Folder' || entry.key == 'Name') ...[
+              Text(entry.key, style: small),
+              const SizedBox(height: 4),
+              SelectableText(
+                '${entry.value}',
+                style: text.copyWith(height: 1.35),
+              ),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entry.key, style: small),
+                  gap,
+                  Expanded(
+                    child: SelectableText(
+                      '${entry.value}',
+                      textAlign: TextAlign.right,
+                      style: text.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ),
                 ],
               ),
-            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -371,7 +632,7 @@ extension _Darkroom on _StudioState {
                 fit: BoxFit.contain,
                 semanticLabel: 'Cached preview of ${item.name}',
                 errorBuilder: (_, _, _) =>
-                    const Icon(LucideIcons.imageOff, color: gold, size: 32),
+                    const Icon(LucideIcons.imageOff, color: accent, size: 32),
               ),
               const SizedBox(height: 16),
               Semantics(
@@ -434,91 +695,198 @@ extension _Darkroom on _StudioState {
     );
   }
 
+  Widget _zoomMenu(bool allowActual, bool compact) {
+    final loaded = preview.image != null && preview.error == null;
+    final current = viewport.zoom == 1 ? 'Fit' : '${viewport.percent.round()}%';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: PopupMenuButton<int>(
+            tooltip: 'Zoom level',
+            enabled: loaded,
+            onSelected: (value) {
+              if (value == 0) {
+                viewport.fit();
+              } else {
+                viewport.setZoom(viewport.actual * value / 100);
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 0, child: Text('Fit   F')),
+              for (final percent in [25, 50, 100, 200, 400])
+                if (viewport.actual * percent >= 100)
+                  PopupMenuItem(value: percent, child: Text('$percent%')),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: SizedBox(
+                height: 44,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        current,
+                        style: text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (!compact || current == 'Fit') ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        LucideIcons.chevronDown,
+                        size: 16,
+                        color: dust,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (allowActual)
+          Tooltip(
+            message: 'Actual pixels   Z',
+            child: TextButton(
+              onPressed: loaded
+                  ? () => viewport.setZoom(viewport.actual)
+                  : null,
+              child: Text(
+                '100%',
+                style: small.copyWith(color: current == '100%' ? ink : dust),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _imageFooter(Photo item) {
+    final position = catalog.position(item.id) + 1;
+    final length = catalog.visible.length;
+    final tally = '$position / $length';
+    final flag = switch (item.flag) {
+      1 => 'Picked',
+      -1 => 'Rejected',
+      _ => 'Unflagged',
+    };
+    final status = Semantics(
+      liveRegion: true,
+      label:
+          '${item.name}, photo $position of $length, $flag, ${item.rating} of 5 stars',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: '${item.name}   ·   $tally',
+        child: Text(
+          tally,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: text.copyWith(
+            fontWeight: FontWeight.w500,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final size = MediaQuery.textScalerOf(context).scale(15);
+        // A second row keeps long counts and zoom labels readable at large text sizes.
+        final split =
+            box.maxWidth < 330 + math.max(126, tally.length * size * 1.3);
+        final showActual = box.maxWidth >= 365 + 15 * size;
+        final rating = RatingBar(
+          photo: item,
+          compact: box.maxWidth < 334,
+          rate: (stars) {
+            _commitDraft();
+            catalog.cull([item.id], stars: stars);
+          },
+          flag: (flag) {
+            _commitDraft();
+            catalog.cull([item.id], flag: flag);
+          },
+        );
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: box.maxWidth < 600 ? 10 : 20,
+            vertical: split ? 2 : 7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (split) rating,
+              Row(
+                children: [
+                  Expanded(child: status),
+                  if (!split) rating,
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _zoomMenu(
+                        showActual,
+                        box.maxWidth < 550 && !split,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _inspector(Photo item, Size size) => Inspector(
+    key: ValueKey(item.id),
+    imageSize: size,
+    raw: preview.sensor,
+    recipe: recipe,
+    histogram: preview.histogram,
+    onChange: _change,
+    tool: tool,
+    selectedMask: mask,
+    onSelectMask: (m) {
+      mask = m;
+      _rebuild();
+    },
+    onReset: () => _change({}, true, 'Reset all'),
+    onDone: () => _tool('edit'),
+    onCancelCrop: _cancelCrop,
+    onClose: () => _tool(''),
+  );
+
   Widget _develop() {
     final item = photo!;
-    final h = history!;
     final m = item.metadata;
     final size = Size(
       (m['width'] as num).toDouble(),
       (m['height'] as num).toDouble(),
     );
     final screen = MediaQuery.sizeOf(context);
-    final narrow = screen.width < 1150;
+    final textSize = MediaQuery.textScalerOf(context).scale(15);
+    final showStrip = !zen && (film ?? (screen.height >= 700 && textSize < 22));
+    final showDrawer =
+        drawer.isNotEmpty && (drawer != 'Looks' || preview.error == null);
+    final showTools = tool.isNotEmpty && preview.error == null;
+    // Leave space for the canvas even when larger text widens the sheet.
+    final panelWidth = math.min(
+      (screen.width - 450).clamp(288.0, 496.0),
+      340.0 + (textSize - 19).clamp(0.0, 13.0) * 12,
+    );
     return Row(
       children: [
-        if (!zen) ...[_rail(), if (drawer.isNotEmpty) _drawer()],
+        if (!zen) _viewRail(showStrip),
         Expanded(
           child: Column(
             children: [
-              if (!zen)
-                Container(
-                  height: 47,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: const BoxDecoration(border: Border(bottom: line)),
-                  child: LayoutBuilder(
-                    builder: (context, box) => Row(
-                      children: [
-                        action(
-                          LucideIcons.chevronLeft,
-                          'Previous photo   ←',
-                          catalog.visible.first.id == item.id
-                              ? null
-                              : () => _next(-1),
-                        ),
-                        action(
-                          LucideIcons.chevronRight,
-                          'Next photo   →',
-                          catalog.visible.last.id == item.id
-                              ? null
-                              : () => _next(1),
-                        ),
-                        gap,
-                        Expanded(
-                          child: Tooltip(
-                            message: item.path,
-                            child: Text(
-                              item.name,
-                              style: text.copyWith(fontWeight: FontWeight.w500),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        if (box.maxWidth > 510) ...[
-                          gap,
-                          Text('${m['width']} × ${m['height']}', style: small),
-                          rule,
-                        ],
-                        action(
-                          LucideIcons.undo2,
-                          'Undo   Ctrl+Z',
-                          h.canUndo ? () => _restore(h.index - 1) : null,
-                        ),
-                        action(
-                          LucideIcons.redo2,
-                          'Redo   Ctrl+Y',
-                          h.canRedo ? () => _restore(h.index + 1) : null,
-                        ),
-                        rule,
-                        action(
-                          LucideIcons.columns2,
-                          'Before / after   B',
-                          _compare,
-                          label: box.maxWidth > 720 ? 'Compare' : null,
-                          active: compare,
-                        ),
-                        action(LucideIcons.maximize, 'Hide controls   Tab', () {
-                          if (_candidate != null) _tryLook(null);
-                          zen = true;
-                          _rebuild();
-                        }),
-                      ],
-                    ),
-                  ),
-                ),
               Expanded(
                 child: ColoredBox(
-                  color: const Color(0xff101113),
+                  color: canvasMatte,
                   child: LayoutBuilder(
                     builder: (context, box) {
                       final image = preview.error == null
@@ -589,7 +957,12 @@ extension _Darkroom on _StudioState {
                                           ),
                                         ),
                                         gap,
-                                        Text('Loading original…', style: text),
+                                        Flexible(
+                                          child: Text(
+                                            'Loading original…',
+                                            style: text,
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -616,7 +989,7 @@ extension _Darkroom on _StudioState {
                           if (image != null &&
                               viewport.zoom > 1 &&
                               !zen &&
-                              tool == 'edit')
+                              (tool == 'edit' || tool.isEmpty))
                             Positioned(
                               left: 14,
                               bottom: 14,
@@ -683,13 +1056,18 @@ extension _Darkroom on _StudioState {
                             Positioned(
                               right: 12,
                               top: 12,
-                              child: action(
-                                LucideIcons.minimize,
-                                'Show controls   Tab',
-                                () {
-                                  zen = false;
-                                  _rebuild();
-                                },
+                              child: Material(
+                                color: Colors.black87,
+                                borderRadius: BorderRadius.circular(8),
+                                child: action(
+                                  LucideIcons.minimize,
+                                  'Show controls   Esc',
+                                  () {
+                                    zen = false;
+                                    _rebuild();
+                                  },
+                                  color: ink,
+                                ),
                               ),
                             ),
                           if (image != null && (picking || warnings && !peek))
@@ -711,23 +1089,11 @@ extension _Darkroom on _StudioState {
                                     child: Text(
                                       picking
                                           ? 'Click a neutral midtone   ·   Esc to cancel'
-                                          : 'Output   ·   Red: highlights   /   Blue: shadows   ·   J',
+                                          : 'Red highlights   /   Blue shadows   ·   J to hide',
                                       style: small.copyWith(color: ink),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          if (tool == 'crop' && !zen)
-                            Positioned(
-                              right: 14,
-                              bottom: 14,
-                              child: action(
-                                LucideIcons.check,
-                                'Apply crop',
-                                () => _tool('edit'),
-                                label: 'Done',
-                                filled: true,
                               ),
                             ),
                         ],
@@ -736,175 +1102,22 @@ extension _Darkroom on _StudioState {
                   ),
                 ),
               ),
-              if (!zen)
-                Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: const BoxDecoration(border: Border(top: line)),
-                  child: LayoutBuilder(
-                    builder: (context, box) => Row(
-                      children: [
-                        if (box.maxWidth > 465) ...[
-                          action(
-                            LucideIcons.flag,
-                            'Pick   P',
-                            () => catalog.cull([
-                              item.id,
-                            ], flag: item.flag == 1 ? 0 : 1),
-                            active: item.flag == 1,
-                          ),
-                          action(
-                            LucideIcons.x,
-                            'Reject   X',
-                            () => catalog.cull([
-                              item.id,
-                            ], flag: item.flag == -1 ? 0 : -1),
-                            active: item.flag == -1,
-                          ),
-                          rule,
-                        ],
-                        if (box.maxWidth > 342)
-                          for (int i = 1; i <= 5; i++)
-                            action(
-                              item.rating >= i
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              'Rate $i',
-                              () => catalog.cull([
-                                item.id,
-                              ], stars: item.rating == i ? 0 : i),
-                              color: item.rating >= i ? gold : dust,
-                              width: 23,
-                              size: 18,
-                            ),
-                        const Spacer(),
-                        if (box.maxWidth > 565)
-                          action(
-                            LucideIcons.chevronsRight,
-                            'Auto-advance after rating or flag   A',
-                            catalog.toggleAdvance,
-                            active: catalog.advance,
-                          ),
-                        if (box.maxWidth > 720 && m['iso'] != null)
-                          Text(
-                            [
-                              if (m['aperture'] != null) 'ƒ/${m['aperture']}',
-                              if (m['shutter'] != null) '${m['shutter']} s',
-                              'ISO ${m['iso']}',
-                            ].join('    '),
-                            style: small,
-                          ),
-                        const Spacer(),
-                        if (box.maxWidth > 530)
-                          action(
-                            LucideIcons.scan,
-                            viewport.zoom > 1 ? 'Fit   F' : 'Actual pixels   Z',
-                            preview.image == null
-                                ? null
-                                : viewport.toggleActual,
-                            label: viewport.zoom > 1 ? 'Fit' : '100%',
-                            compact: true,
-                          ),
-                        action(
-                          LucideIcons.minus,
-                          'Zoom out',
-                          viewport.zoom <= 1
-                              ? null
-                              : () => viewport.setZoom(viewport.zoom / 1.4),
-                        ),
-                        SizedBox(
-                          width: 58,
-                          child: TextButton(
-                            onPressed: viewport.fit,
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                            ),
-                            child: Text(
-                              viewport.zoom == 1
-                                  ? 'Fit'
-                                  : '${viewport.percent.round()}%',
-                              style: text,
-                            ),
-                          ),
-                        ),
-                        action(
-                          LucideIcons.plus,
-                          'Zoom in',
-                          viewport.zoom >= viewport.ceiling
-                              ? null
-                              : () => viewport.setZoom(viewport.zoom * 1.4),
-                        ),
-                        rule,
-                        action(LucideIcons.galleryHorizontal, 'Filmstrip', () {
-                          film = !film;
-                          _rebuild();
-                        }, active: film),
-                      ],
-                    ),
-                  ),
-                ),
-              if (!zen && film)
+              if (!zen) Material(color: canvasMatte, child: _imageFooter(item)),
+              if (showStrip)
                 Filmstrip(
-                  current: item,
+                  currentIndex: catalog.position(item.id),
                   photos: catalog.visible,
                   onOpen: _open,
                 ),
             ],
           ),
         ),
-        if (!zen && preview.error == null)
-          Container(
-            width: narrow ? 292 : 328,
-            decoration: const BoxDecoration(
-              color: panel,
-              border: Border(left: line),
-            ),
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 52,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      for (final entry in [
-                        ('edit', 'Edit', LucideIcons.slidersHorizontal),
-                        ('crop', 'Crop', LucideIcons.crop),
-                        ('mask', 'Mask', LucideIcons.blend),
-                      ])
-                        Flexible(
-                          child: action(
-                            entry.$3,
-                            entry.$2,
-                            () => _tool(entry.$1),
-                            label: entry.$2,
-                            active: tool == entry.$1,
-                            compact: narrow,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: Inspector(
-                    key: ValueKey(item.id),
-                    imageSize: size,
-                    raw: preview.sensor,
-                    recipe: recipe,
-                    histogram: preview.histogram,
-                    onChange: _change,
-                    tool: tool,
-                    selectedMask: mask,
-                    onSelectMask: (m) {
-                      mask = m;
-                      _rebuild();
-                    },
-                    onReset: () => _change({}, true, 'Reset all'),
-                  ),
-                ),
-              ],
-            ),
+        if (!zen && (showDrawer || showTools))
+          SizedBox(
+            width: panelWidth,
+            child: showDrawer ? _drawer() : _inspector(item, size),
           ),
+        if (!zen) _toolRail(),
       ],
     );
   }

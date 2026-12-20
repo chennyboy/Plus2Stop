@@ -8,40 +8,44 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
 
+import '../chrome.dart' show RatingBar;
+import '../theme.dart' as studio;
 import 'catalog.dart';
 
 part 'controls.dart';
 part 'grid.dart';
 part 'panels.dart';
 
-const _back = Color(0xff141517),
-    _panel = Color(0xff1c1e21),
-    _line = Color(0xff303236),
-    _ink = Color(0xffeff0f2),
-    _muted = Color(0xffa1a5ad),
-    _gold = Color(0xffe6b878),
-    _warm = Color(0xff39332c),
+const _back = studio.base,
+    _panel = studio.panel,
+    _line = studio.border,
+    _ink = studio.ink,
+    _muted = studio.dust,
+    _accent = studio.accent,
+    _selected = studio.selectedSurface,
     _red = Color(0xffff958a);
 const _rule = Divider(color: _line, height: 1, thickness: 1);
 const _separator = SizedBox(
   height: 18,
-  child: VerticalDivider(width: 17, color: _line, thickness: 1),
+  child: VerticalDivider(width: 13, color: _line, thickness: 1),
 );
 TextStyle _text([
-  double size = 13,
+  double size = 15,
   Color color = _ink,
   FontWeight weight = FontWeight.w400,
 ]) => TextStyle(
-  fontFamily: 'Segoe UI',
   fontSize: size,
   color: color,
   fontWeight: weight,
-  letterSpacing: 0,
+  fontFeatures: const [FontFeature.tabularFigures()],
 );
-Widget _label(String text) => Text(
-  text.toUpperCase(),
-  style: _text(10.5, _muted, FontWeight.w600).copyWith(letterSpacing: 1.25),
-);
+
+enum LibraryPanel { photos, albums, tags }
+
+const _headerHeight = 72.0;
+const _outline = studio.fieldEdge;
+const _toolbarBackground = Color(0xff171719);
+const _collectionsBackground = Color(0xff1b1b1d);
 
 class LibraryView extends StatefulWidget {
   const LibraryView({
@@ -54,11 +58,18 @@ class LibraryView extends StatefulWidget {
     required this.onCopy,
     required this.canPaste,
     this.onCompare,
+    this.onEdit,
+    this.panel = LibraryPanel.photos,
+    this.panelRequest = 0,
   });
   final Catalog catalog;
   final VoidCallback onImport, onOpen, onExport, onPaste, onCopy;
   final bool canPaste;
-  final VoidCallback? onCompare;
+  final VoidCallback? onCompare, onEdit;
+  final LibraryPanel panel;
+
+  /// Also reveal a collapsed panel when the same rail button is pressed again.
+  final int panelRequest;
 
   @override
   State<LibraryView> createState() => _LibraryViewState();
@@ -74,17 +85,45 @@ class _LibraryViewState extends State<LibraryView> {
   double _stride = 0;
   Object? _position;
   double? _dragWidth;
+  bool _showCollections = true;
+  bool _preferCollections = false;
+  final _collections = ScrollController();
+  final _albumsHeading = GlobalKey();
+  final _tagsHeading = GlobalKey();
   List<int> get _ids => c.selected.map((p) => p.id).toList();
 
   @override
   void initState() {
     super.initState();
     c.addListener(_changed);
+    if (widget.panel != LibraryPanel.photos) _revealPanel();
+  }
+
+  void _revealPanel() {
+    _showCollections = true;
+    _preferCollections = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_collections.hasClients) return;
+      final target = switch (widget.panel) {
+        LibraryPanel.photos => null,
+        LibraryPanel.albums => _albumsHeading.currentContext,
+        LibraryPanel.tags => _tagsHeading.currentContext,
+      };
+      if (target == null) {
+        _collections.jumpTo(0);
+      } else {
+        Scrollable.ensureVisible(target);
+      }
+    });
   }
 
   @override
   void didUpdateWidget(LibraryView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.panel != oldWidget.panel ||
+        widget.panelRequest != oldWidget.panelRequest) {
+      _revealPanel();
+    }
     if (oldWidget.catalog != c) {
       oldWidget.catalog.removeListener(_changed);
       c.addListener(_changed);
@@ -106,10 +145,20 @@ class _LibraryViewState extends State<LibraryView> {
     _typing.dispose();
     _search.dispose();
     _scroll.dispose();
+    _collections.dispose();
     super.dispose();
   }
 
   void _resize(double width) => setState(() => _dragWidth = width);
+  void _showSidebar(bool show) => setState(() {
+    _showCollections = show;
+    _preferCollections = show;
+  });
+  void _showInfo(bool show) {
+    _preferCollections = false;
+    c.setLayout(showInfo: show);
+  }
+
   void _rate(int stars) => c.cull(_ids, stars: stars);
   void _flag(int value) => c.cull(_ids, flag: value);
 
@@ -132,7 +181,7 @@ class _LibraryViewState extends State<LibraryView> {
     final key = event.logicalKey;
     final keyboard = HardwareKeyboard.instance;
     final ctrl = keyboard.isControlPressed || keyboard.isMetaPressed;
-    if (ctrl && key == LogicalKeyboardKey.keyF) {
+    if (!c.isEmpty && ctrl && key == LogicalKeyboardKey.keyF) {
       _typing.requestFocus();
       _search.selection = TextSelection(
         baseOffset: 0,
@@ -184,7 +233,9 @@ class _LibraryViewState extends State<LibraryView> {
       _flag(-1);
     } else if (key == LogicalKeyboardKey.keyU) {
       _flag(0);
-    } else if (key == LogicalKeyboardKey.enter && _keys.hasPrimaryFocus) {
+    } else if ((key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter) &&
+        _keys.hasPrimaryFocus) {
       widget.onOpen();
     } else {
       return ignored;
@@ -201,28 +252,36 @@ class _LibraryViewState extends State<LibraryView> {
     bool search = false,
   }) async {
     String value = rename == null ? '' : c.albums[rename]!;
+    final tagging = !search && !album;
+    final targets = tagging ? c.selected : const <Photo>[];
     return showDialog<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, set) {
+          final normalized = value.trim().toLowerCase();
           final duplicate = search
-              ? c.searches.any(
-                  (s) => s.toLowerCase() == value.trim().toLowerCase(),
+              ? c.searches.any((s) => s.toLowerCase() == normalized)
+              : album
+              ? c.albums.entries.any(
+                  (e) => e.key != rename && e.value.toLowerCase() == normalized,
                 )
-              : album &&
-                    c.albums.entries.any(
-                      (e) =>
-                          e.key != rename &&
-                          e.value.toLowerCase() == value.trim().toLowerCase(),
-                    );
-          final valid = value.trim().isNotEmpty && !duplicate;
+              : targets.isNotEmpty &&
+                    targets.every((photo) => photo.tags.contains(normalized));
+          final valid = normalized.isNotEmpty && !duplicate;
           void submit() {
             if (valid) Navigator.pop(context, value.trim());
           }
 
           return AlertDialog(
             backgroundColor: _panel,
-            title: Text(title, style: _text(18, _ink, FontWeight.w600)),
+            title: studio.DialogHeading(
+              tagging
+                  ? LucideIcons.tag
+                  : album
+                  ? LucideIcons.album
+                  : LucideIcons.search,
+              title,
+            ),
             content: SizedBox(
               width: 320,
               child: TextFormField(
@@ -233,7 +292,11 @@ class _LibraryViewState extends State<LibraryView> {
                 decoration: InputDecoration(
                   hintText: label,
                   hintStyle: _text(14, _muted),
-                  errorText: duplicate ? 'That name already exists' : null,
+                  errorText: duplicate
+                      ? tagging
+                            ? 'Already tagged'
+                            : 'That name already exists'
+                      : null,
                 ),
                 onChanged: (v) => set(() => value = v),
                 onFieldSubmitted: (_) => submit(),
@@ -297,9 +360,9 @@ class _LibraryViewState extends State<LibraryView> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: _panel,
-        title: Text(
+        title: studio.DialogHeading(
+          LucideIcons.trash2,
           name == null ? 'Remove from library?' : 'Delete album?',
-          style: _text(18, _ink, FontWeight.w600),
         ),
         content: SizedBox(
           width: 320,
@@ -341,20 +404,28 @@ class _LibraryViewState extends State<LibraryView> {
         style: _text(),
         child: LayoutBuilder(
           builder: (context, box) {
+            final width = box.maxWidth;
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            final sidebarWidth = (244 * scale).clamp(244.0, 336.0);
+            final infoWidth = width >= 1120 ? 320.0 : 286.0;
+            // At narrow widths, keep the most recently requested pane next
+            // to the grid and return to the previous layout on resize.
+            final canShowBoth = width >= sidebarWidth + infoWidth + 540;
             final info =
-                (c.showInfo ?? box.maxWidth >= 1240) &&
+                c.showInfo == true &&
                 !c.isEmpty &&
-                box.maxWidth >= 720;
-            final sidebar = box.maxWidth >= (info ? 940 : 700);
+                width >= 720 &&
+                (canShowBoth || !_preferCollections);
+            final sidebar =
+                _showCollections &&
+                width >= sidebarWidth + 408 &&
+                (canShowBoth || !info);
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (sidebar)
-                  SizedBox(
-                    width: box.maxWidth >= 1350 ? 212 : 188,
-                    child: _sidebar(),
-                  ),
+                if (sidebar) SizedBox(width: sidebarWidth, child: _sidebar()),
                 Expanded(
+                  key: const ValueKey('library-photos'),
                   child: Column(
                     children: [
                       _toolbar(info: info, sidebar: sidebar),
@@ -364,12 +435,7 @@ class _LibraryViewState extends State<LibraryView> {
                   ),
                 ),
                 if (info)
-                  SizedBox(
-                    width: box.maxWidth >= 1350 ? 252 : 230,
-                    child: c.current == null
-                        ? _inspectorPlaceholder()
-                        : _inspector(c.current!),
-                  ),
+                  SizedBox(width: infoWidth, child: _inspector(c.current)),
               ],
             );
           },

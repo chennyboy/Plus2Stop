@@ -92,7 +92,18 @@ class _Crop extends StatelessWidget {
     final aspect = turns.isOdd ? size.height / size.width : size.aspectRatio;
     final current = rect.width / rect.height * aspect;
     final edges = _edgesOf(rect);
-    final changed = rect != _full || turns != 0 || flip != 0;
+    const parameters = {
+      'angle': 'Straighten',
+      'distortion': 'Distortion',
+      'vertical': 'Vertical',
+      'horizontal': 'Horizontal',
+      'zoom': 'Scale',
+    };
+    final changed =
+        rect != _full ||
+        turns != 0 ||
+        flip != 0 ||
+        parameters.keys.any((key) => _number(recipe[key]) != 0);
     final orient = [
       _Button(
         'Rotate left',
@@ -109,118 +120,147 @@ class _Crop extends StatelessWidget {
       _Button(
         'Flip horizontal',
         () => _orient(-turns, 1 - flip, (p) => Offset(1 - p.dx, p.dy)),
-        icon: LucideIcons.flipHorizontal,
+        icon: LucideIcons.flipHorizontal2,
         iconOnly: true,
       ),
       _Button(
         'Flip vertical',
         () => _orient(2 - turns, 1 - flip, (p) => Offset(p.dx, 1 - p.dy)),
-        icon: LucideIcons.flipVertical,
+        icon: LucideIcons.flipVertical2,
         iconOnly: true,
       ),
     ];
+    final ratio =
+        _ratios.entries
+            .where((entry) => (current - entry.value).abs() < .001)
+            .firstOrNull
+            ?.key ??
+        ((current - aspect).abs() < .001 ? 'Original' : 'Custom');
+
+    void reset() {
+      Offset undo(Offset p) {
+        for (int i = 0; i < turns; i++) {
+          p = Offset(p.dy, 1 - p.dx);
+        }
+        return flip == 0 ? p : Offset(1 - p.dx, p.dy);
+      }
+
+      change({
+        'turns': 0,
+        'flip': 0,
+        'crop': _edgesOf(_full),
+        for (final k in parameters.keys) k: 0,
+        if (recipe['masks'] is List)
+          'masks': _transformMasks(recipe['masks'], undo),
+      }, true);
+    }
+
+    final rotate = _Adjustment(
+      'Straighten',
+      _number(recipe['angle']),
+      (v, done) => change({'angle': v}, done),
+      min: -45,
+      max: 45,
+      decimals: 2,
+      unit: '°',
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Group('Orientation', LucideIcons.rotateCw, [
+        _Heading(
+          'Crop & rotate',
+          _Button(
+            'Reset',
+            changed ? reset : null,
+            filled: false,
+            tooltip: 'Reset crop & orientation',
+          ),
+        ),
+        _Group('Crop', [
+          const Text('Aspect ratio', style: _caption),
+          const SizedBox(height: 8),
           Row(
             children: [
-              for (final button in orient) ...[
-                Expanded(child: button),
-                const SizedBox(width: 5),
-              ],
-              SizedBox(
-                width: 43,
-                child: Text(
-                  '${turns * 90}°',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(color: _muted),
+              Expanded(
+                child: PopupMenuButton<String>(
+                  tooltip: 'Choose aspect ratio',
+                  initialValue: ratio,
+                  color: _panel,
+                  onSelected: (label) =>
+                      _fit((_ratios[label] ?? aspect) / aspect),
+                  itemBuilder: (_) => [
+                    for (final label in ['Original', ..._ratios.keys])
+                      PopupMenuItem(value: label, child: Text(label)),
+                  ],
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 42),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _well,
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(color: studio.fieldEdge),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(LucideIcons.ratio, size: 18, color: _muted),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(ratio)),
+                        const Icon(
+                          LucideIcons.chevronDown,
+                          size: 16,
+                          color: _muted,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
+              ),
+              const SizedBox(width: 8),
+              _Button(
+                'Swap width and height',
+                () => _fit(1 / current / aspect),
+                icon: LucideIcons.arrowLeftRight,
+                iconOnly: true,
+                filled: false,
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: orient,
+          ),
+          const SizedBox(height: 12),
+          rotate,
         ]),
         _Group(
-          'Lens & perspective',
-          LucideIcons.focus,
+          'Geometry',
           [
-            for (final item in const [
-              ('angle', 'Straighten'),
-              ('distortion', 'Distortion'),
-              ('vertical', 'Vertical'),
-              ('horizontal', 'Horizontal'),
-              ('zoom', 'Scale'),
-            ])
+            for (final item in parameters.entries.skip(1))
               _Adjustment(
-                item.$2,
-                _number(recipe[item.$1]),
-                (v, done) => change({item.$1: v}, done),
-                min: item.$1 == 'angle'
-                    ? -45
-                    : item.$1 == 'zoom'
-                    ? 0
-                    : -100,
-                max: item.$1 == 'angle' ? 45 : 100,
-                decimals: item.$1 == 'angle' ? 2 : 0,
+                item.value,
+                _number(recipe[item.key]),
+                (v, done) => change({item.key: v}, done),
+                min: item.key == 'zoom' ? 0 : -100,
               ),
-            const SizedBox(height: 6),
-            const Text(
-              'Manual correction · Auto-fills edges before crop',
-              style: TextStyle(color: _muted, fontSize: 11),
-            ),
           ],
-          reset:
-              [
-                'angle',
-                'distortion',
-                'vertical',
-                'horizontal',
-                'zoom',
-              ].any((k) => _number(recipe[k]) != 0)
+          reset: parameters.keys.skip(1).any((k) => _number(recipe[k]) != 0)
               ? () => change({
-                  'angle': 0,
-                  'distortion': 0,
-                  'vertical': 0,
-                  'horizontal': 0,
-                  'zoom': 0,
+                  for (final k in parameters.keys.skip(1)) k: 0,
                 }, true)
               : null,
         ),
-        _Group('Aspect ratio', LucideIcons.ratio, [
-          for (final row in [
-            ['Original', '1:1', '4:5'],
-            ['3:2', '4:3', '16:9'],
-          ]) ...[
-            Row(
-              children: [
-                for (final label in row) ...[
-                  if (label != row.first) const SizedBox(width: 5),
-                  Expanded(
-                    child: _Button(
-                      label,
-                      () => _fit((_ratios[label] ?? aspect) / aspect),
-                      selected:
-                          (current - (_ratios[label] ?? aspect)).abs() < .001 &&
-                          (label != 'Original' ||
-                              !_ratios.containsValue(aspect)),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 5),
-          ],
-          _Button(
-            'Swap width and height',
-            () => _fit(1 / current / aspect),
-            icon: LucideIcons.arrowLeftRight,
-            filled: false,
-          ),
-        ]),
         _Group(
-          'Crop bounds',
-          LucideIcons.crop,
+          'Crop boundaries',
           [
+            const Text(
+              'Drag an edge to resize or drag inside to move the crop.',
+              style: _caption,
+            ),
+            const SizedBox(height: 8),
             for (int i = 0; i < 4; i++)
               _Adjustment(
                 _edges[i],
@@ -237,42 +277,33 @@ class _Crop extends StatelessWidget {
                 decimals: 1,
                 percent: true,
               ),
-            const SizedBox(height: 8),
-            if (imageSize != null)
-              Text(
-                '${(rect.width * (turns.isOdd ? size.height : size.width)).round()} × ${(rect.height * (turns.isOdd ? size.width : size.height)).round()} px',
-                style: const TextStyle(color: _muted),
-              ),
           ],
+          expanded: false,
           reset: rect == _full
               ? null
               : () => change({'crop': _edgesOf(_full)}, true),
         ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: _Button(
-            'Reset crop & orientation',
-            changed
-                ? () {
-                    Offset undo(Offset p) {
-                      for (int i = 0; i < turns; i++) {
-                        p = Offset(p.dy, 1 - p.dx);
-                      }
-                      return flip == 0 ? p : Offset(1 - p.dx, p.dy);
-                    }
-
-                    change({
-                      'turns': 0,
-                      'flip': 0,
-                      'crop': _edgesOf(_full),
-                      if (recipe['masks'] is List)
-                        'masks': _transformMasks(recipe['masks'], undo),
-                    }, true);
-                  }
-                : null,
-            icon: LucideIcons.rotateCcw,
+        if (imageSize != null)
+          Padding(
+            padding: _inset,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: _line)),
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runSpacing: 6,
+                children: [
+                  const Text('Cropped size', style: _caption),
+                  Text(
+                    '${(rect.width * (turns.isOdd ? size.height : size.width)).round()} × ${(rect.height * (turns.isOdd ? size.width : size.height)).round()} px',
+                    style: _digits,
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
       ],
     );
   }

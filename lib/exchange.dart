@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path/path.dart' as p;
-import 'chrome.dart';
+import 'dialogs.dart' show StudioDialog;
+import 'theme.dart';
 import 'edits.dart';
 import 'library/catalog.dart';
 import 'sidecar.dart';
@@ -16,7 +18,7 @@ Future<Exchange?> reviewSidecar(
   final local = Sidecar.capture(photo);
   final same = jsonEncode(local) == jsonEncode(sidecar.data);
   final conflict = sidecar.data != null && !same;
-  Widget row(String name, Recipe data) {
+  Widget row(IconData icon, String name, Recipe data) {
     final recipe = data['recipe'] as Recipe;
     final tags = (data['tags'] as List).join(', ');
     final flag = switch (data['flag']) {
@@ -24,37 +26,64 @@ Future<Exchange?> reviewSidecar(
       -1 => 'Rejected',
       _ => 'Unflagged',
     };
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: base,
-        borderRadius: BorderRadius.circular(8),
-      ),
+    String label(String key) => key.isEmpty
+        ? 'Unnamed adjustment'
+        : '${key[0].toUpperCase()}${key.substring(1)}';
+    final changes = [
+      for (final entry in recipe.entries)
+        if (entry.value is num)
+          '${label(entry.key)} ${entry.value}'
+        else if (entry.key == 'look' && entry.value is Map)
+          '${entry.value['name']} ${entry.value['amount']}%'
+        else
+          label(entry.key),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Text(name, style: text.copyWith(color: gold)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: dust),
+                  gap,
+                  Flexible(
+                    child: Text(
+                      name,
+                      style: text.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
               ),
-              Text('${data['rating']} ★   ·   $flag', style: small),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${data['rating']}',
+                    semanticsLabel: '${data['rating']} stars',
+                    style: text,
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(LucideIcons.star, size: 14, color: dust),
+                  const SizedBox(width: 12),
+                  Text(flag, style: small),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            recipe.isEmpty
-                ? 'No adjustments'
-                : recipe.keys
-                      .map(
-                        (key) =>
-                            recipe[key] is num ? '$key ${recipe[key]}' : key,
-                      )
-                      .join('   ·   '),
-            style: text,
+            changes.isEmpty ? 'No adjustments' : changes.join('   ·   '),
+            style: small,
           ),
-          if (tags.isNotEmpty) Text(tags, style: small),
+          if (tags.isNotEmpty) Text('Tags  ·  $tags', style: small),
         ],
       ),
     );
@@ -62,59 +91,75 @@ Future<Exchange?> reviewSidecar(
 
   return showDialog<Exchange>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(
-        conflict
-            ? 'Resolve different edits'
-            : same
-            ? 'Edits match'
-            : 'Portable edits',
-      ),
-      content: SizedBox(
-        width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(p.basename(sidecar.file.path), style: text),
-              const SizedBox(height: 6),
-              Text(
-                sidecar.error ??
-                    (conflict
-                        ? 'Use disk settings in the catalog, or save the catalog over the sidecar. Replacing it keeps one .bak copy.'
-                        : 'Move this JSON file with the original. Your photo stays untouched. History and versions stay in this catalog.'),
-                style: small.copyWith(
-                  color: sidecar.error == null ? dust : Colors.orangeAccent,
-                ),
-              ),
-              row('Catalog', local),
-              if (conflict) row('Sidecar', sidecar.data!),
-              if (sidecar.backup != null)
-                row('Previous backup', sidecar.backup!),
-            ],
+    builder: (ctx) => StudioDialog(
+      title: conflict
+          ? 'Resolve different edits'
+          : same
+          ? 'Edits match'
+          : 'Portable edits',
+      icon: LucideIcons.fileText,
+      width: 654,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Tooltip(
+            message: sidecar.file.path,
+            child: Text(
+              p.basename(sidecar.file.path),
+              style: text.copyWith(color: dust),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        ),
+          const SizedBox(height: 10),
+          row(LucideIcons.database, 'Catalog', local),
+          if (conflict) ...[
+            const Divider(height: 1),
+            row(LucideIcons.fileText, 'Sidecar', sidecar.data!),
+          ],
+          if (sidecar.backup != null) ...[
+            const Divider(height: 1),
+            row(LucideIcons.history, 'Previous backup', sidecar.backup!),
+          ],
+          const Divider(height: 24),
+          Text(
+            sidecar.error ??
+                (conflict
+                    ? '“Use sidecar” loads its edits into the catalog. “Replace sidecar” writes the catalog edits to disk and keeps one backup.'
+                    : 'Keep this JSON file with the original photo. History and versions stay in the catalog.'),
+            style: text.copyWith(
+              height: 1.45,
+              color: sidecar.error == null
+                  ? dust
+                  : Theme.of(ctx).colorScheme.error,
+            ),
+          ),
+        ],
       ),
       actions: [
         TextButton(
+          autofocus: true,
           onPressed: () => Navigator.pop(ctx),
           child: Text(same ? 'Close' : 'Cancel'),
         ),
         if (sidecar.backup != null)
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.pop(ctx, Exchange.recover),
             child: const Text('Use backup'),
           ),
-        if (conflict)
+        if (conflict) ...[
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, Exchange.write),
+            child: const Text('Replace sidecar'),
+          ),
           OutlinedButton(
             onPressed: () => Navigator.pop(ctx, Exchange.read),
             child: const Text('Use sidecar'),
           ),
-        if (!same && sidecar.error == null)
+        ] else if (!same && sidecar.error == null)
           FilledButton(
             onPressed: () => Navigator.pop(ctx, Exchange.write),
-            child: Text(conflict ? 'Replace sidecar' : 'Save sidecar'),
+            child: const Text('Save sidecar'),
           ),
       ],
     ),

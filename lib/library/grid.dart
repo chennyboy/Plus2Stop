@@ -3,13 +3,15 @@ part of 'view.dart';
 extension _Grid on _LibraryViewState {
   Widget _grid() => LayoutBuilder(
     builder: (context, box) {
-      const inset = 16.0, gap = 10.0;
-      final width = box.maxWidth - 2 * inset + gap;
-      _columns = math.max(
-        1,
-        (width / ((_dragWidth ?? c.tileWidth) + gap)).round(),
-      );
-      final height = (width / _columns - gap) * .71;
+      const inset = 12.0, gap = 10.0;
+      final horizontalInset = box.maxWidth >= 780 ? 24.0 : 12.0;
+      final width = box.maxWidth - 2 * horizontalInset + gap;
+      // Keep a second row visible in short windows without changing the
+      // saved thumbnail preference when the window grows again.
+      final density = (box.maxHeight / 480).clamp(.8, 1.0);
+      final target = math.max(140, (_dragWidth ?? c.tileWidth) * density);
+      _columns = math.max(1, (width / (target + gap)).round());
+      final height = (width / _columns - gap) * 2 / 3;
       _stride = height + gap;
       final photos = c.visible;
       final active = c.current?.id;
@@ -20,6 +22,7 @@ extension _Grid on _LibraryViewState {
         c.minimum,
         c.sort,
         c.descending,
+        _columns,
         _stride,
         box.maxHeight,
         photos.length,
@@ -31,7 +34,7 @@ extension _Grid on _LibraryViewState {
           final index = c.position(active);
           if (index < 0) return;
           final top = (index ~/ _columns) * _stride;
-          final bottom = top + height + 4 + inset;
+          final bottom = top + height + 2 * inset;
           final scroll = _scroll.position;
           if (top < scroll.pixels) {
             _scroll.jumpTo(top.clamp(0, scroll.maxScrollExtent));
@@ -47,7 +50,10 @@ extension _Grid on _LibraryViewState {
       }
       return GridView.builder(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(inset, 4, inset, inset),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalInset,
+          vertical: inset,
+        ),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: _columns,
           mainAxisExtent: height,
@@ -60,6 +66,7 @@ extension _Grid on _LibraryViewState {
           return _Tile(
             key: ValueKey(photo.id),
             photo: photo,
+            position: '${index + 1} of ${photos.length}',
             active: active == photo.id,
             selected: c.isSelected(photo.id),
             multi: c.selectionCount > 1,
@@ -80,60 +87,60 @@ extension _Grid on _LibraryViewState {
     final empty = c.isEmpty;
     final filtered = c.minimum > 0 || c.query.isNotEmpty;
     final album = c.album != null;
+    final hint = switch (c.section) {
+      LibrarySection.picks => 'Press P on a photo to mark it as a pick.',
+      LibrarySection.rejected => 'Press X on a photo to mark it as rejected.',
+      LibrarySection.edited => 'Photos you adjust in Develop will appear here.',
+      LibrarySection.unrated => 'All your photos have a rating.',
+      LibrarySection.recent => 'Photos from your next import will appear here.',
+      LibrarySection.all => 'Choose All photos to continue browsing.',
+    };
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 62,
-              height: 62,
-              decoration: BoxDecoration(
-                color: _warm,
-                borderRadius: BorderRadius.circular(18),
+            if (empty)
+              const Icon(LucideIcons.imagePlus, size: 48, color: _accent)
+            else
+              Icon(
+                filtered ? LucideIcons.search : LucideIcons.album,
+                size: 32,
+                color: _muted,
               ),
-              child: Icon(
-                empty
-                    ? LucideIcons.images
-                    : filtered
-                    ? LucideIcons.search
-                    : LucideIcons.album,
-                size: 28,
-                color: _gold,
-              ),
-            ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             Text(
               empty
-                  ? 'Bring your photos in'
+                  ? 'Add your first photos'
                   : filtered
                   ? 'No matching photos'
                   : album
                   ? 'This album is empty'
                   : 'No photos here yet',
               textAlign: TextAlign.center,
-              style: _text(21, _ink, FontWeight.w600),
+              style: _text(empty ? 24 : 19, _ink, FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Text(
               empty
-                  ? 'Drop files here or import from your computer.\nYour originals stay where they are.'
+                  ? 'Drop photos or folders here to start editing.\nYour originals stay where they are.'
                   : filtered
                   ? 'Try another search or lower the rating filter.'
                   : album
                   ? 'Select photos in All photos, then choose Add to album.'
-                  : 'Choose All photos to continue browsing.',
-              style: _text(13, _muted).copyWith(height: 1.55),
+                  : hint,
+              style: _text(14, _muted).copyWith(height: 1.5),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: _gold,
+                minimumSize: const Size(148, 38),
+                backgroundColor: _accent,
                 foregroundColor: _back,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(6),
                 ),
               ),
               onPressed: empty
@@ -184,6 +191,7 @@ class _Tile extends StatefulWidget {
   const _Tile({
     super.key,
     required this.photo,
+    required this.position,
     required this.active,
     required this.selected,
     required this.multi,
@@ -193,6 +201,7 @@ class _Tile extends StatefulWidget {
     required this.toggle,
   });
   final Photo photo;
+  final String position;
   final bool active, selected, multi, fit;
   final VoidCallback select, open, toggle;
   @override
@@ -229,14 +238,19 @@ class _TileState extends State<_Tile> {
   Widget build(BuildContext context) {
     final photo = widget.photo;
     final rejected = photo.flag == -1;
-    final check = _hover || (widget.multi && widget.selected);
-    final details = _hover || photo.edited || photo.rating > 0;
+    final check = _hover || widget.selected;
+    final canToggle = !widget.selected || widget.multi;
+    final details = _hover || photo.rating > 0;
     return Semantics(
       button: true,
       selected: widget.selected,
+      liveRegion: widget.active,
       label: [
         photo.name,
-        if (photo.rating > 0) '${photo.rating} stars',
+        widget.position,
+        photo.rating == 0
+            ? 'Unrated'
+            : '${photo.rating} ${photo.rating == 1 ? 'star' : 'stars'}',
         if (rejected) 'Rejected',
         if (photo.flag == 1) 'Picked',
         if (photo.edited) 'Edited',
@@ -251,18 +265,18 @@ class _TileState extends State<_Tile> {
           child: Container(
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: _panel,
-              borderRadius: BorderRadius.circular(6),
+              color: studio.canvasMatte,
+              borderRadius: BorderRadius.circular(4),
             ),
             foregroundDecoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(4),
               border: Border.all(
                 color: widget.selected
-                    ? _gold
+                    ? _accent
                     : _hover
                     ? Colors.white54
-                    : Colors.white.withValues(alpha: .07),
-                width: widget.active ? 2 : 1,
+                    : Colors.transparent,
+                width: widget.active ? 3 : 1.5,
               ),
             ),
             child: Stack(
@@ -286,47 +300,47 @@ class _TileState extends State<_Tile> {
                   ),
                 if (photo.flag != 0)
                   Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.all(5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xb0101010),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Icon(
-                        rejected ? LucideIcons.x : LucideIcons.flag,
-                        color: rejected ? _red : _gold,
-                        size: 14,
-                      ),
+                    top: 10,
+                    left: 10,
+                    child: _badge(
+                      rejected ? LucideIcons.flagOff : LucideIcons.flag,
+                      color: rejected ? _red : _ink,
                     ),
                   ),
                 if (check)
                   Positioned(
-                    right: 2,
-                    top: 2,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.toggle,
-                      child: Padding(
-                        padding: const EdgeInsets.all(7),
-                        child: Container(
-                          height: 18,
-                          width: 18,
-                          decoration: BoxDecoration(
-                            color: widget.selected ? _gold : Colors.black38,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color: widget.selected ? _gold : Colors.white70,
+                    right: 0,
+                    top: 0,
+                    child: Semantics(
+                      button: canToggle,
+                      label: !canToggle
+                          ? null
+                          : widget.selected
+                          ? 'Remove from selection'
+                          : 'Add to selection',
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: canToggle ? widget.toggle : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Container(
+                            height: 22,
+                            width: 22,
+                            decoration: BoxDecoration(
+                              color: widget.selected ? _accent : Colors.black45,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: widget.selected ? _back : Colors.white,
+                              ),
                             ),
+                            child: widget.selected
+                                ? const Icon(
+                                    LucideIcons.check,
+                                    color: _back,
+                                    size: 15,
+                                  )
+                                : null,
                           ),
-                          child: widget.selected
-                              ? const Icon(
-                                  LucideIcons.check,
-                                  color: _back,
-                                  size: 14,
-                                )
-                              : null,
                         ),
                       ),
                     ),
@@ -334,8 +348,8 @@ class _TileState extends State<_Tile> {
                 if (details)
                   Positioned(
                     left: 10,
-                    right: 10,
-                    bottom: 8,
+                    right: photo.edited ? 44 : 10,
+                    bottom: 10,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -344,28 +358,31 @@ class _TileState extends State<_Tile> {
                             photo.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: _text(12, Colors.white),
+                            style: _text(14, Colors.white),
                           ),
-                        if (photo.rating > 0 || photo.edited)
-                          Row(
-                            children: [
-                              for (var i = 0; i < photo.rating; i++)
-                                const Icon(
-                                  Icons.star_rounded,
-                                  color: _gold,
-                                  size: 15,
-                                ),
-                              const Spacer(),
-                              if (photo.edited)
-                                const Icon(
-                                  LucideIcons.slidersHorizontal,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                            ],
+                        if (photo.rating > 0)
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 0; i < photo.rating; i++)
+                                  const Icon(
+                                    LucideIcons.star,
+                                    color: _ink,
+                                    size: 15,
+                                  ),
+                              ],
+                            ),
                           ),
                       ],
                     ),
+                  ),
+                if (photo.edited)
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: _badge(LucideIcons.slidersHorizontal),
                   ),
               ],
             ),
@@ -374,4 +391,13 @@ class _TileState extends State<_Tile> {
       ),
     );
   }
+
+  Widget _badge(IconData icon, {Color color = _ink}) => Container(
+    padding: const EdgeInsets.all(6),
+    decoration: BoxDecoration(
+      color: const Color(0xb0101010),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Icon(icon, size: 18, color: color),
+  );
 }

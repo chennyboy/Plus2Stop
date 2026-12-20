@@ -1,0 +1,6 @@
+#include "../../Flutter/Flutter-Debug.xcconfig"
+#include "Warnings.xcconfig"
+
+// Build a native pair with the local Rust toolchain. Xcode's ARCHS
+// override can request a universal bundle when both Rust targets exist.
+ARCHS = $(NATIVE_ARCH_ACTUAL)

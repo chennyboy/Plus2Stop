@@ -6,11 +6,49 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plus2stop/chrome.dart';
 import 'package:plus2stop/dialogs.dart';
+import 'package:plus2stop/engine.dart';
 import 'package:plus2stop/library/library.dart';
 import 'package:plus2stop/main.dart' show Studio;
 import 'package:path/path.dart' as p;
 
 void main() {
+  testWidgets('empty library opens import from the platform shortcut', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('plus2stop-empty-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(940, 630);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: darkTheme(),
+        home: Studio(root: dir.path, engine: 'unused'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Plus2Stop'), findsOneWidget);
+    if (Platform.isMacOS) {
+      expect(find.byType(WindowStrip), findsNothing);
+      expect(find.text('Home'), findsNothing);
+    }
+    expect(find.bySemanticsLabel('Plus2Stop Home'), findsOneWidget);
+    final modifier = Platform.isMacOS
+        ? LogicalKeyboardKey.metaLeft
+        : LogicalKeyboardKey.controlLeft;
+    await tester.sendKeyDownEvent(modifier);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.sendKeyUpEvent(modifier);
+    await tester.pumpAndSettle();
+    expect(find.text('Add to library'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Add to library'), findsNothing);
+    expect(find.text('Choose photos'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'minimum desktop window: edit, compare, rate, export options and return to grid',
     (tester) async {
@@ -43,7 +81,7 @@ void main() {
               'engine',
               'target',
               'release',
-              'plus2stop_engine.exe',
+              ImageWorker.binaryName,
             ),
           ),
         ),
@@ -62,6 +100,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       await key(LogicalKeyboardKey.keyD);
+      if (Platform.isMacOS) expect(find.byType(WindowStrip), findsNothing);
+      await key(LogicalKeyboardKey.tab);
+      expect(find.text('Exposure'), findsOneWidget);
+      await key(LogicalKeyboardKey.f6);
+      expect(find.byType(TopBar), findsNothing);
+      await key(LogicalKeyboardKey.escape);
+      expect(find.byType(TopBar), findsOneWidget);
+      await tester.tap(find.byTooltip('Hide inspector'));
+      await tester.pump();
+      expect(find.text('Exposure'), findsNothing);
+      await tester.tap(find.byTooltip('Show inspector'));
+      await tester.pump();
+      expect(find.text('Exposure'), findsOneWidget);
       await key(LogicalKeyboardKey.keyL);
       expect(find.text('Black & White'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'golden hour');
@@ -72,10 +123,16 @@ void main() {
       await key(LogicalKeyboardKey.keyL);
       await key(LogicalKeyboardKey.keyB);
       await key(LogicalKeyboardKey.keyC);
+      await tester.tap(find.byTooltip('Apply crop'));
+      await tester.pump();
+      expect(find.text('Exposure'), findsOneWidget);
       await key(LogicalKeyboardKey.keyM);
       await key(LogicalKeyboardKey.keyE);
       await key(LogicalKeyboardKey.digit5);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      final modifier = Platform.isMacOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(modifier);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await key(LogicalKeyboardKey.keyC);
       await key(LogicalKeyboardKey.keyV);
@@ -86,24 +143,42 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
       await key(LogicalKeyboardKey.keyE);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyUpEvent(modifier);
       expect(find.byType(ExportDialog), findsOneWidget);
-      await tester.tap(find.text('Display P3'));
+      // Let each menu animate without advancing the native preview's timeout
+      // by minutes of simulated time while its worker is pending.
+      await tester.tap(find.text('sRGB'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Display P3').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.textContaining('Preview stays sRGB'), findsOneWidget);
-      await tester.tap(find.text('16-bit TIFF'));
+      await tester.tap(find.text('JPEG'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('16-bit TIFF').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('image-developed.tif'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       final drag = await tester.startGesture(
-        tester.getCenter(find.text('Exposure')) + const Offset(96, 0),
+        tester.getCenter(find.byKey(const ValueKey('Exposure slider'))),
       );
       await drag.moveBy(const Offset(38, 0));
       await tester.pump();
       await key(LogicalKeyboardKey.keyG);
       await drag.up();
+      expect(find.byType(LibraryView), findsOneWidget);
+      await tester.tap(find.byTooltip('Home'));
+      await tester.pump();
+      expect(find.text('Continue editing'), findsOneWidget);
+      await tester.tap(find.text('Continue editing'));
+      await tester.pump();
+      expect(find.text('Exposure'), findsOneWidget);
+      await key(LogicalKeyboardKey.keyG);
       expect(find.byType(LibraryView), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));

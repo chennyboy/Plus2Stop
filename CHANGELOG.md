@@ -2,6 +2,13 @@
 
 The [user guide](docs/START.md) describes the current controls and data formats. Versions through 0.6.0 were local LumaForge builds. Historical screenshots, filenames and measurements refer to those builds.
 
+## Unreleased
+
+- Added [Home](docs/DESIGN.md#screen-previews) with folder and file import, recent imports, recent edits and a shortcut to resume editing. Older catalogs list existing edits by import order until you change them.
+- Reworked Library, photo viewing, editing, comparison and delivery around the +2 logo, Lucide controls, amber selection highlights and a larger photo canvas. Mac windows use the standard untitled AppKit bar.
+- Added keyboard focus indicators and accessible names for photo controls. Tab moves through controls and F6 toggles panels.
+- Added an experimental [macOS build](CONTRIBUTING.md#macos) with a bundled Rust worker, Finder integration, Command shortcuts and trackpad gestures. Verified the release on Apple Silicon with locked dependencies.
+
 ## 0.6.1 · Plus2Stop
 
 - Introduced the +2STOP wordmark, +2 icon, `plus2stop.exe` and `plus2stop_engine.exe`.

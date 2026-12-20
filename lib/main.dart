@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show AppExitResponse;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart' hide Viewport;
@@ -20,6 +21,7 @@ import 'edits.dart';
 import 'engine.dart';
 import 'inspector/inspector.dart';
 import 'jobs.dart';
+import 'home.dart';
 import 'library/library.dart';
 import 'preview.dart';
 import 'looks/catalog.dart' show LookDefinition, builtIns, myLooks;
@@ -33,12 +35,17 @@ part 'develop.dart';
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
-  const opts = WindowOptions(
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  final screen = view.display.size / view.display.devicePixelRatio;
+  final opts = WindowOptions(
     title: 'Plus2Stop',
-    size: Size(1480, 940),
-    minimumSize: Size(940, 630),
+    size: Size(
+      (screen.width - 80).clamp(940.0, 1480.0),
+      (screen.height - 100).clamp(630.0, 940.0),
+    ),
+    minimumSize: const Size(940, 630),
     center: true,
-    titleBarStyle: TitleBarStyle.hidden,
+    titleBarStyle: Platform.isMacOS ? null : TitleBarStyle.hidden,
     backgroundColor: base,
   );
   await windowManager.waitUntilReadyToShow(opts, () async {
@@ -57,9 +64,13 @@ Future<void> main(List<String> args) async {
     runApp(
       MaterialApp(
         theme: darkTheme(),
+        debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: AlertDialog(
-            title: const Text('Catalog unavailable'),
+            title: const DialogHeading(
+              LucideIcons.databaseBackup,
+              'Catalog unavailable',
+            ),
             content: const Text(
               'Close other Plus2Stop windows using this catalog or check folder permissions.',
             ),
@@ -165,7 +176,28 @@ class _StudioState extends State<Studio> with WindowListener {
   Recipe? copied;
   Photo? get photo => catalog.current;
   bool get developing => history != null && photo != null;
-  bool compare = false, zen = false, film = true, dropping = false;
+  bool compare = false, zen = false, dropping = false;
+  bool? film;
+  bool home = true;
+  String? firstName;
+  Future<void> _loadGreeting() async {
+    try {
+      final name = await const MethodChannel(
+        'plus2stop/desktop',
+      ).invokeMethod<String>('givenName');
+      if (mounted && !_released && name != null) {
+        setState(() => firstName = name);
+      }
+    } on PlatformException {
+      // A greeting is optional when the system cannot resolve an account name.
+    } on MissingPluginException {
+      // Older desktop hosts use the generic greeting.
+    }
+  }
+
+  LibraryPanel section = LibraryPanel.photos;
+  int panelRequest = 0;
+  Recipe? _cropStart;
   String tool = 'edit', drawer = '';
   int mask = -1;
   late final exports =
@@ -211,6 +243,7 @@ class _StudioState extends State<Studio> with WindowListener {
   }
 
   Timer? refresh;
+  AppLifecycleListener? _lifecycle;
   bool get busy => jobs.progress.running;
   @override
   void initState() {
@@ -221,6 +254,17 @@ class _StudioState extends State<Studio> with WindowListener {
     viewport.addListener(_zoom);
     if (widget.engine == null) {
       windowManager.addListener(this);
+      if (Platform.isMacOS) {
+        unawaited(_loadGreeting());
+        // The application menu's Quit command can bypass windowShouldClose.
+        _lifecycle = AppLifecycleListener(
+          onExitRequested: () async {
+            if (closing) return AppExitResponse.cancel;
+            await _close(applicationExit: true);
+            return _released ? AppExitResponse.exit : AppExitResponse.cancel;
+          },
+        );
+      }
       windowManager.setPreventClose(true);
     }
     if (widget.initial.isNotEmpty) {
@@ -237,7 +281,9 @@ class _StudioState extends State<Studio> with WindowListener {
   }
 
   @override
-  Future<void> onWindowClose() async {
+  Future<void> onWindowClose() => _close(applicationExit: false);
+
+  Future<void> _close({required bool applicationExit}) async {
     _traceClose('requested');
     if (closing) return;
     if (maintenance) {
@@ -264,7 +310,7 @@ class _StudioState extends State<Studio> with WindowListener {
       final leave = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Close Plus2Stop?'),
+          title: const DialogHeading(LucideIcons.clock, 'Close Plus2Stop?'),
           content: SizedBox(
             width: 420,
             child: Text(
@@ -341,13 +387,14 @@ class _StudioState extends State<Studio> with WindowListener {
       }
     }
     await windowManager.setPreventClose(false);
-    await windowManager.close();
+    if (!applicationExit) await windowManager.close();
   }
 
   bool _released = false;
   void _release() {
     if (_released) return;
     _released = true;
+    _lifecycle?.dispose();
     if (widget.engine == null) windowManager.removeListener(this);
     refresh?.cancel();
     preview.dispose();
@@ -425,7 +472,9 @@ class _StudioState extends State<Studio> with WindowListener {
 
   void _zoom() => _rebuild();
   void _peek(bool value) {
-    if (peek == value || !developing || tool != 'edit') return;
+    if (peek == value || !developing || tool == 'crop' || tool == 'mask') {
+      return;
+    }
     peek = value;
     if (!compare &&
         (value && preview.original == null || !value && preview.loading)) {
@@ -441,8 +490,9 @@ class _StudioState extends State<Studio> with WindowListener {
     preview.clear();
     picking = compare = peek = false;
     mask = -1;
-    tool = 'edit';
+    _cropStart = null;
     if (item == null || drawer != 'Looks') drawer = '';
+    if (item == null || tool.isNotEmpty) tool = 'edit';
     zen = false;
     if (item == null) {
       preview.engine.releaseAfterDrain();
@@ -458,16 +508,47 @@ class _StudioState extends State<Studio> with WindowListener {
     if (item == null) return;
     _commitDraft();
     keyboard.requestFocus();
-    if (photo?.id != item.id) catalog.select(item.id);
+    home = false;
+    if (photo?.id != item.id || catalog.position(item.id) < 0) {
+      catalog.select(item.id);
+    }
     if (history?.id != item.id) _load(item);
     _rebuild();
   }
 
+  void _view(Photo item) {
+    _open(item);
+    _tool('');
+  }
+
+  void _edit([Photo? target]) {
+    _open(target);
+    if (developing) _tool('edit');
+  }
+
   void _library() {
-    if (!developing) return;
     _commitDraft();
-    _load(null);
+    if (developing) _load(null);
+    home = false;
     _rebuild();
+  }
+
+  void _browse(LibraryPanel panel) {
+    section = panel;
+    panelRequest++;
+    _library();
+  }
+
+  void _home() {
+    _commitDraft();
+    if (developing) _load(null);
+    home = true;
+    _rebuild();
+  }
+
+  void _focus() {
+    if (_candidate != null) _tryLook(null);
+    setState(() => zen = !zen);
   }
 
   void _render({bool draft = false}) {
@@ -489,25 +570,39 @@ class _StudioState extends State<Studio> with WindowListener {
   }
 
   void _tool(String value) {
-    if (value != tool) {
-      _commitDraft();
-      _candidate = null;
-      if (drawer == 'Looks' && value != 'edit') drawer = '';
-      tool = value;
-      picking = compare = peek = false;
-      viewport.fit();
-      if (value == 'mask' &&
-          mask < 0 &&
-          (recipe['masks'] as List? ?? []).isNotEmpty) {
-        mask = 0;
-      }
-      _render();
-      _rebuild();
+    if (value == tool && drawer.isEmpty) return;
+    _commitDraft();
+    if (_candidate != null) _tryLook(null);
+    final cropChanged = (tool == 'crop') != (value == 'crop');
+    drawer = '';
+    _cropStart = value == 'crop' ? recipe : null;
+    tool = value;
+    picking = compare = peek = false;
+    if (cropChanged) viewport.fit();
+    if (value == 'mask' &&
+        mask < 0 &&
+        (recipe['masks'] as List? ?? []).isNotEmpty) {
+      mask = 0;
     }
+    _render();
+    _rebuild();
+  }
+
+  void _cancelCrop() {
+    final start = _cropStart;
+    if (start != null && tool == 'crop') {
+      // Rotating also transforms the masks. Restore them with the crop
+      // without reverting unrelated adjustments such as a pasted Look.
+      final previous = Recipe.of(recipe)
+        ..removeWhere((k, _) => local.contains(k));
+      previous.addAll(only(start, local));
+      _change(previous, true, 'Cancel crop');
+    }
+    _tool('edit');
   }
 
   void _compare() {
-    if (tool != 'edit') _tool('edit');
+    if (tool == 'crop' || tool == 'mask') _tool('edit');
     picking = false;
     compare = !compare;
     _render();
@@ -629,13 +724,39 @@ class _StudioState extends State<Studio> with WindowListener {
     final selected = await showDialog<int>(
       context: context,
       useSafeArea: false,
-      builder: (_) => Survey(catalog: catalog, ids: ids, worker: widget.engine),
+      builder: (_) => Survey(
+        catalog: catalog,
+        ids: ids,
+        worker: widget.engine,
+        onLibrary: _library,
+        onHelp: () => shortcuts(context),
+        onExport: _export,
+        headerBuilder: (ctx, active) => TopBar(
+          title: 'Compare photos',
+          comparing: true,
+          goHome: () {
+            Navigator.pop(ctx);
+            _home();
+          },
+          library: () {
+            Navigator.pop(ctx);
+            _library();
+          },
+          help: () => shortcuts(ctx),
+          import: _choose,
+          care: _care,
+          export: () => _export(active),
+          progress: jobs.progress,
+          queue: exports,
+          showQueue: _showQueue,
+        ),
+      ),
     );
     if (!mounted || selected == null) return;
     if (catalog.position(selected) < 0) {
       catalog.browse();
     }
-    _open(catalog.byId(selected));
+    _edit(catalog.byId(selected));
   }
 
   void _copy() {
@@ -737,8 +858,7 @@ class _StudioState extends State<Studio> with WindowListener {
             ? null
             : SnackBarAction(
                 label: 'Show folder',
-                onPressed: () =>
-                    Process.start('explorer.exe', [p.normalize(folder)]),
+                onPressed: () => openOutputFolder(context, folder),
               ),
       );
       return;
@@ -746,11 +866,26 @@ class _StudioState extends State<Studio> with WindowListener {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('$msg • ${errors.length} skipped'),
+        title: DialogHeading(
+          LucideIcons.triangleAlert,
+          '${errors.length} ${errors.length == 1 ? 'file' : 'files'} skipped',
+        ),
         content: SizedBox(
           width: 450,
           child: SingleChildScrollView(
-            child: SelectableText(errors.take(50).join('\n\n'), style: text),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(msg, style: text),
+                const Divider(height: 24),
+                SelectableText(errors.take(50).join('\n\n'), style: small),
+                if (errors.length > 50)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 16),
+                    child: Text('Showing the first 50 errors.', style: small),
+                  ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -856,12 +991,21 @@ class _StudioState extends State<Studio> with WindowListener {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Relink original?'),
+        title: const DialogHeading(LucideIcons.folderOpen, 'Relink original?'),
         content: SizedBox(
           width: 410,
-          child: Text(
-            'Check $path against the saved SHA-256 for ${old.name}? Only an exact match will reconnect. Edits, ratings and history stay intact. Existing exports keep the old path.',
-            style: text,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(path, style: small),
+                const SizedBox(height: 16),
+                Text(
+                  'Plus2Stop will reconnect ${old.name} only if this file exactly matches the original. Your edits, ratings and history stay intact. Queued exports will keep the old path.',
+                  style: text.copyWith(height: 1.45),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -894,6 +1038,11 @@ class _StudioState extends State<Studio> with WindowListener {
     if (busy) return;
     final folder = await pickImport(context);
     if (folder == null || !mounted) return;
+    await _pickSource(folder);
+  }
+
+  Future<void> _pickSource(bool folder) async {
+    if (busy || closing) return;
     final paths = <String>[];
     if (folder) {
       final dir = await FilePicker.platform.getDirectoryPath();
@@ -911,21 +1060,32 @@ class _StudioState extends State<Studio> with WindowListener {
 
   Future<void> _import(List<String> paths, {bool open = false}) async {
     if (busy || closing) return;
-    _library();
+    final fromHome = home;
+    if (!fromHome) _library();
     final item = await jobs.import(paths);
     if (!mounted || closing) return;
     if (item != null) {
       if (catalog.position(item.id) < 0) catalog.browse();
       catalog.select(item.id);
-      if (open) _open(item);
+      if (open) {
+        _edit(item);
+      } else if (fromHome) {
+        _browse(LibraryPanel.photos);
+      }
     }
     if (!open || jobs.progress.errors.isNotEmpty) _report('Imported');
   }
 
-  Future<void> _export() async {
-    if (busy || photo == null) return;
+  Future<void> _showQueue() => deliveries(context, exports, catalog: catalog);
+
+  Future<void> _export([Photo? single]) async {
+    if (busy || (single == null && photo == null)) return;
     _commitDraft();
-    final targets = developing ? [photo!] : catalog.selected;
+    final targets = single != null
+        ? [single]
+        : developing
+        ? [photo!]
+        : catalog.selected;
     if (targets.isEmpty) return;
     if (targets.any((p) => p.digest == null)) {
       _snack(
@@ -934,7 +1094,7 @@ class _StudioState extends State<Studio> with WindowListener {
       );
       return;
     }
-    if (developing && preview.error != null) {
+    if (single == null && developing && preview.error != null) {
       _snack('Reconnect the original before exporting this photo.');
       return;
     }
@@ -942,6 +1102,7 @@ class _StudioState extends State<Studio> with WindowListener {
       context: context,
       builder: (_) => ExportDialog(
         source: targets.first.path,
+        photo: targets.first,
         count: targets.length,
         previous: exports.previous,
       ),
@@ -951,10 +1112,7 @@ class _StudioState extends State<Studio> with WindowListener {
     exports.add(targets, spec);
     _snack(
       '${targets.length} queued${exports.paused ? ' • Paused' : ''}',
-      action: SnackBarAction(
-        label: 'View queue',
-        onPressed: () => deliveries(context, exports),
-      ),
+      action: SnackBarAction(label: 'View queue', onPressed: _showQueue),
     );
   }
 
@@ -977,9 +1135,12 @@ class _StudioState extends State<Studio> with WindowListener {
     final key = event.logicalKey;
     final hardware = HardwareKeyboard.instance;
     if (hardware.isAltPressed) return KeyEventResult.ignored;
-    final ctrl = hardware.isControlPressed;
+    final ctrl =
+        hardware.isControlPressed ||
+        (Platform.isMacOS && hardware.isMetaPressed);
     final k = key.keyLabel.toUpperCase();
     if (ctrl) {
+      if (home && k != 'I') return KeyEventResult.ignored;
       if (!developing && k == 'Z' && !hardware.isShiftPressed) {
         if (event is KeyDownEvent && !catalog.undoCull()) {
           _snack('No rating or flag changes to undo');
@@ -1003,17 +1164,17 @@ class _StudioState extends State<Studio> with WindowListener {
       }
     } else if (k == '?' || k == '/' && hardware.isShiftPressed) {
       shortcuts(context);
-    } else if (k == 'A' && event is KeyDownEvent) {
+    } else if (!home && k == 'A' && event is KeyDownEvent) {
       catalog.toggleAdvance();
       _snack(catalog.advance ? 'Auto-advance on' : 'Auto-advance off');
     } else if (key == LogicalKeyboardKey.f8 && event is KeyDownEvent) {
       _care();
-    } else if (k == 'Q' && event is KeyDownEvent) {
+    } else if (!home && k == 'Q' && event is KeyDownEvent) {
       _survey();
     } else if (k == 'G') {
       _library();
     } else if (k == 'D') {
-      _open();
+      _edit();
     } else if (!developing) {
       return KeyEventResult.ignored;
     } else if (key == LogicalKeyboardKey.escape) {
@@ -1023,17 +1184,17 @@ class _StudioState extends State<Studio> with WindowListener {
         setState(() => zen = false);
       } else if (compare) {
         _compare();
-      } else if (tool != 'edit') {
-        _tool('edit');
       } else if (drawer.isNotEmpty) {
-        if (_candidate != null) _tryLook(null);
-        setState(() => drawer = '');
+        _toggle(drawer);
+      } else if (tool == 'crop') {
+        _cancelCrop();
+      } else if (tool == 'mask') {
+        _tool('edit');
       } else {
         _library();
       }
-    } else if (key == LogicalKeyboardKey.tab) {
-      if (_candidate != null) _tryLook(null);
-      setState(() => zen = !zen);
+    } else if (key == LogicalKeyboardKey.f6 && event is KeyDownEvent) {
+      _focus();
     } else if (key == LogicalKeyboardKey.arrowLeft ||
         key == LogicalKeyboardKey.arrowRight) {
       _next(key == LogicalKeyboardKey.arrowLeft ? -1 : 1);
@@ -1098,42 +1259,123 @@ class _StudioState extends State<Studio> with WindowListener {
                 children: [
                   if (!zen)
                     TopBar(
+                      title: developing
+                          ? photo!.name
+                          : home
+                          ? 'Home'
+                          : 'Library',
+                      goHome: _home,
                       library: _library,
                       care: _care,
                       help: () => shortcuts(context),
                       import: _choose,
-                      export: _export,
-                      edit: photo == null ? null : _open,
-                      developing: developing,
-                      hasSelection: photo != null,
+                      export: !home && photo != null ? _export : null,
+                      editing: developing,
+                      empty: catalog.isEmpty,
+                      undo: history?.canUndo == true
+                          ? () => _restore(history!.index - 1)
+                          : null,
+                      redo: history?.canRedo == true
+                          ? () => _restore(history!.index + 1)
+                          : null,
+                      before: _compare,
+                      split: compare,
+                      focus: _focus,
+                      exchange: !home && photo != null ? _exchange : null,
                       progress: jobs.progress,
                       queue: exports,
-                      showQueue: () => deliveries(context, exports),
+                      showQueue: _showQueue,
                     ),
                   Expanded(
                     child: developing
                         ? _develop()
-                        : LibraryView(
-                            catalog: catalog,
-                            onImport: _choose,
-                            onOpen: _open,
-                            onExport: _export,
-                            onCompare: _survey,
-                            onPaste: _paste,
-                            onCopy: _copy,
-                            canPaste: copied != null,
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              BrowseRail(
+                                home: home,
+                                empty: catalog.isEmpty && home,
+                                section: section,
+                                goHome: _home,
+                                add: _choose,
+                                care: _care,
+                                help: () => shortcuts(context),
+                                browse: _browse,
+                              ),
+                              Expanded(
+                                child: home
+                                    ? HomeView(
+                                        catalog: catalog,
+                                        jobs: jobs,
+                                        firstName: firstName,
+                                        recentImports: catalog.recentImports,
+                                        recentEdits: catalog.recentEdits,
+                                        addPhotos: _choose,
+                                        choosePhotos: () => _pickSource(false),
+                                        importFolder: () => _pickSource(true),
+                                        viewLibrary: () =>
+                                            _browse(LibraryPanel.photos),
+                                        openPhoto: _view,
+                                        continueEditing: _edit,
+                                      )
+                                    : LibraryView(
+                                        catalog: catalog,
+                                        panel: section,
+                                        panelRequest: panelRequest,
+                                        onImport: _choose,
+                                        onOpen: () {
+                                          if (photo != null) _view(photo!);
+                                        },
+                                        onEdit: _edit,
+                                        onExport: _export,
+                                        onCompare: _survey,
+                                        onPaste: _paste,
+                                        onCopy: _copy,
+                                        canPaste: copied != null,
+                                      ),
+                              ),
+                            ],
                           ),
                   ),
                 ],
               ),
               if (dropping)
                 Positioned.fill(
-                  child: Container(
-                    color: base.withValues(alpha: .92),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'Drop to import photos and folders',
-                      style: TextStyle(fontSize: 22, color: gold),
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: canvasMatte.withValues(alpha: .86),
+                      child: Container(
+                        margin: const EdgeInsets.all(18),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          border: Border.all(color: accent, width: 2),
+                          borderRadius: BorderRadius.circular(8),
+                          color: selectedSurface.withValues(alpha: .24),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              LucideIcons.imagePlus,
+                              color: accent,
+                              size: 40,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Drop to import photos and folders',
+                              style: text.copyWith(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Your originals stay where they are.',
+                              style: text,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
