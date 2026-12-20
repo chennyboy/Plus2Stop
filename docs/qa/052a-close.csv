@@ -1,0 +1,16 @@
+Case,ExitMs,WorkersLeft,Delivered,Waiting
+delivery-1,245,0,1,0
+delivery-2,273,0,2,0
+delivery-3,207,0,3,0
+delivery-4,1124,0,4,0
+delivery-5,6802,0,5,0
+delivery-6,209,0,6,0
+rendering,1775,0,7,5
+offline,213,0,7,5
+reconnect,234,0,7,5
+preview,264,0,7,5
+numeric-1,283,0,7,5
+numeric-3,238,0,7,5
+numeric-2,241,0,7,5
+import,977,0,7,5
+survey,1278,0,7,5

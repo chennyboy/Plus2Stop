@@ -1,0 +1,16 @@
+Case,AcquiredMs,ProcessStillAlive
+delivery-1,59,True
+delivery-2,74,True
+delivery-3,62,True
+delivery-4,126,True
+delivery-5,132,True
+delivery-6,62,True
+rendering,1621,True
+offline,55,True
+reconnect,58,True
+preview,66,True
+numeric-1,129,True
+numeric-3,74,True
+numeric-2,92,True
+import,809,True
+survey,137,True

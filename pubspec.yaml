@@ -1,0 +1,25 @@
+name: plus2stop
+description: A local-first photographic darkroom for Windows.
+publish_to: none
+version: 0.6.1+9
+environment:
+  sdk: ^3.11.4
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^10.3.10
+  desktop_drop: ^0.7.1
+  path: ^1.9.1
+  path_provider: ^2.1.5
+  lucide_icons_flutter: 3.1.15
+  sqlite3: ^2.9.4
+  window_manager: ^0.5.1
+  crypto: ^3.0.6
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true

@@ -1,0 +1,19 @@
+[package]
+name = "plus2stop_engine"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+bytemuck = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "tiff", "rayon"] }
+kamadak-exif = "0.6"
+moxcms = "0.8"
+rayon = "1.10"
+rawler = "0.8.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10.9"
+tempfile = "3"
+tiff = { version = "0.11", default-features = false }

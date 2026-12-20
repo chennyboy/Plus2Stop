@@ -1,0 +1,16 @@
+Case,ReleaseMs,AfterReleaseMs,ProcessMs
+delivery-1,131,8270,8401
+delivery-2,59,171,230
+delivery-3,54,154,208
+delivery-4,62,148,210
+delivery-5,61,149,210
+delivery-6,54,160,214
+rendering,1734,1117,2851
+offline,67,1978,2045
+reconnect,85,3688,3773
+preview,94,155,249
+numeric-1,63,149,212
+numeric-3,84,187,271
+numeric-2,63,157,220
+import,804,150,954
+survey,89,158,247

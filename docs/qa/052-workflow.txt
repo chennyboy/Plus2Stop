@@ -1,0 +1,3 @@
+Launch 1 exited in 198 ms
+Launch 2 exited in 6169 ms
+Launch 3 exited in 142 ms
