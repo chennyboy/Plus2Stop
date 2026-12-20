@@ -1364,7 +1364,7 @@ class _StudioState extends State<Studio> with WindowListener {
                             Text(
                               'Drop to import photos and folders',
                               style: text.copyWith(
-                                fontSize: 20,
+                                fontSize: 17,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

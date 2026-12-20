@@ -79,12 +79,12 @@ class _HomeViewState extends State<HomeView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _heading('Welcome to Plus2Stop', compact ? 28 : 32),
+          _heading('Welcome to Plus2Stop', compact ? 23 : 26),
           const SizedBox(height: 12),
           Text(
             'Add your first photos to start a library on this ${Platform.isMacOS ? 'Mac' : 'computer'}.',
             textAlign: TextAlign.center,
-            style: text.copyWith(fontSize: 18, color: dust),
+            style: text.copyWith(fontSize: 16, color: dust),
           ),
           SizedBox(height: compact ? 24 : 44),
           _dropZone(compact: compact, first: true),
@@ -116,7 +116,7 @@ class _HomeViewState extends State<HomeView> {
               Expanded(
                 child: _heading(
                   name.isEmpty ? 'Welcome back' : 'Welcome back, $name',
-                  compact ? 24 : 28,
+                  compact ? 20 : 23,
                 ),
               ),
               gap,
@@ -192,7 +192,7 @@ class _HomeViewState extends State<HomeView> {
         spacing: 28,
         runSpacing: 10,
         children: [
-          _heading('Recent', 24),
+          _heading('Recent', 20),
           DecoratedBox(
             decoration: BoxDecoration(
               color: const Color(0xff18181a),
@@ -258,7 +258,7 @@ class _HomeViewState extends State<HomeView> {
           Text(
             'Drop photos or folders here',
             style: text.copyWith(
-              fontSize: compact ? 20 : 23,
+              fontSize: compact ? 17 : 19,
               fontWeight: FontWeight.w700,
             ),
             textAlign: TextAlign.center,
@@ -266,7 +266,7 @@ class _HomeViewState extends State<HomeView> {
           const SizedBox(height: 8),
           Text(
             'Your originals stay where they are.',
-            style: text.copyWith(fontSize: 16, color: dust),
+            style: text.copyWith(fontSize: 14, color: dust),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
@@ -337,7 +337,7 @@ class _HomeViewState extends State<HomeView> {
                     Text(
                       'Continue editing',
                       style: text.copyWith(
-                        fontSize: 19,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

@@ -45,6 +45,8 @@ These are captures of Flutter content at 1440 × 900. The operating system draws
 | Feedback | Amber marks selections and primary actions. Pale blue distinguishes keyboard focus. Ratings, check marks and active labels convey state alongside colour. |
 | Scaling | Compact windows collapse secondary labels. Large text can stack controls or move them into scrollable sections. The minimum window is 940 × 630. |
 
+Body text and button labels use 13 logical pixels, secondary text uses 12, and dialog titles use 18. System text scaling still applies. The smaller type leaves the existing pointer targets and keyboard focus outlines intact.
+
 The shared [theme](../lib/theme.dart) defines the photo surround `#020203`, workspace `#0E0E0F`, panels `#202022`, primary text `#F6F6F6`, secondary text `#C2C2C5`, amber `#F9B955` and keyboard focus `#A5D4FF`.
 
 ## Verification on 21 December 2026

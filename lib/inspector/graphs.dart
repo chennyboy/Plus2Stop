@@ -58,7 +58,7 @@ class _HistogramState extends State<_Histogram> {
                 'RGB'[i],
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  fontSize: 14,
+                  fontSize: 12,
                   color: enabled ? color : _muted,
                   decoration: enabled ? null : TextDecoration.lineThrough,
                 ),

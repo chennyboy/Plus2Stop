@@ -228,7 +228,7 @@ class _CatalogCareState extends State<CatalogCare> {
                   label,
                   style: text.copyWith(
                     fontWeight: FontWeight.w600,
-                    fontSize: 17,
+                    fontSize: 15,
                   ),
                 ),
                 const SizedBox(height: 5),

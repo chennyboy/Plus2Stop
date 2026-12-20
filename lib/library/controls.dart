@@ -67,7 +67,7 @@ Widget _button(
                               text,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: _text(15, fg, FontWeight.w500),
+                              style: _text(13, fg, FontWeight.w500),
                             ),
                           ),
                         ],
@@ -103,7 +103,7 @@ PopupMenuItem<T> _item<T>(
           child: Text(
             label,
             style: _text(
-              15,
+              13,
               destructive
                   ? _red
                   : checked
@@ -164,7 +164,7 @@ Widget _menu<T>({
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _text(15, color),
+                  style: _text(13, color),
                 ),
               ),
               if (arrow) Icon(LucideIcons.chevronDown, size: 16, color: color),
@@ -205,7 +205,7 @@ extension _Controls on _LibraryViewState {
         filled: true,
         fillColor: _toolbarBackground,
         hintText: 'Search photos',
-        hintStyle: _text(15, _muted),
+        hintStyle: _text(13, _muted),
         prefixIcon: const Icon(LucideIcons.search, color: _muted, size: 18),
         prefixIconConstraints: const BoxConstraints.tightFor(
           width: 40,
@@ -273,7 +273,7 @@ extension _Controls on _LibraryViewState {
                           c.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: _text(wide ? 22 : 19, _ink, FontWeight.w600),
+                          style: _text(wide ? 19 : 16, _ink, FontWeight.w600),
                         ),
                       ),
                     ),
@@ -284,7 +284,7 @@ extension _Controls on _LibraryViewState {
                           '${c.visible.length} ${c.visible.length == 1 ? 'photo' : 'photos'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: _text(15, _muted),
+                          style: _text(13, _muted),
                         ),
                       ),
                     ],
@@ -555,12 +555,12 @@ extension _Controls on _LibraryViewState {
           child: Text.rich(
             TextSpan(
               text: width >= 780 || split ? '$count selected' : '$count',
-              style: _text(15, _ink, FontWeight.w500),
+              style: _text(13, _ink, FontWeight.w500),
               children: [
                 if (showName)
                   TextSpan(
                     text: '   ${current.name}',
-                    style: _text(14, _muted),
+                    style: _text(12, _muted),
                   ),
               ],
             ),

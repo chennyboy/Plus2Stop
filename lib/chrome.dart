@@ -377,7 +377,7 @@ class TopBar extends StatelessWidget {
                   Text(
                     'Plus2Stop',
                     style: text.copyWith(
-                      fontSize: 20,
+                      fontSize: 17,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

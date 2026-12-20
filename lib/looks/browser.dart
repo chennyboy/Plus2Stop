@@ -589,7 +589,7 @@ class _LookBrowserState extends State<LookBrowser> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: text.copyWith(
-                                fontSize: 21,
+                                fontSize: 18,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),

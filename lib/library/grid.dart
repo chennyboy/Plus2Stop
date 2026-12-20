@@ -119,7 +119,7 @@ extension _Grid on _LibraryViewState {
                   ? 'This album is empty'
                   : 'No photos here yet',
               textAlign: TextAlign.center,
-              style: _text(empty ? 24 : 19, _ink, FontWeight.w600),
+              style: _text(empty ? 20 : 16, _ink, FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Text(
@@ -130,7 +130,7 @@ extension _Grid on _LibraryViewState {
                   : album
                   ? 'Select photos in All photos, then choose Add to album.'
                   : hint,
-              style: _text(14, _muted).copyWith(height: 1.5),
+              style: _text(12, _muted).copyWith(height: 1.5),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -162,7 +162,7 @@ extension _Grid on _LibraryViewState {
                     : filtered
                     ? 'Clear filters'
                     : 'All photos',
-                style: _text(13, _back, FontWeight.w600),
+                style: _text(12, _back, FontWeight.w600),
               ),
             ),
           ],
@@ -358,7 +358,7 @@ class _TileState extends State<_Tile> {
                             photo.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: _text(14, Colors.white),
+                            style: _text(12, Colors.white),
                           ),
                         if (photo.rating > 0)
                           FittedBox(
