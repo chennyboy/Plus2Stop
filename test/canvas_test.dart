@@ -87,6 +87,21 @@ void main() {
       view.fit();
       await tester.pump();
       expect(view.pan, Offset.zero);
+      final pad = await tester.createGesture(
+        kind: ui.PointerDeviceKind.trackpad,
+      );
+      const center = Offset(400, 300);
+      await pad.panZoomStart(center);
+      await pad.panZoomUpdate(center, scale: 1.5);
+      await tester.pump();
+      await pad.panZoomUpdate(center, scale: 2, pan: const Offset(12, 8));
+      await tester.pump();
+      await pad.panZoomEnd();
+      expect(view.zoom, 2);
+      expect(view.pan, const Offset(12, 8));
+      expect(saved, 1);
+      view.fit();
+      await tester.pump();
       data = {
         'masks': [
           {'type': 'brush', 'radius': .1, 'points': []},

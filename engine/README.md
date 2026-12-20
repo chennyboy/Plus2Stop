@@ -1,6 +1,6 @@
 # Plus2Stop image worker
 
-Build from `engine/` with the Rust MSVC toolchain and Windows SDK. The worker has no setup step, native image SDK, external camera database, network service or GPU requirement. Use one long-lived process per queue (interactive, thumbnail, export). Drain stdout as binary, stderr independently, and close stdin for shutdown. See the [v1 wire contract](../docs/PROTOCOL.md).
+Build from `engine/` with Rust and the platform SDK. Use Rust MSVC and the Windows SDK on Windows, or native Rust and Xcode on macOS. The [Mac app build](../CONTRIBUTING.md#macos) installs `target/release/plus2stop_engine` beside the client inside the bundle. The worker has no setup step, native image SDK, external camera database, network service or GPU requirement. Use one long-lived process per queue (interactive, thumbnail, export). Drain stdout as binary, stderr independently, and close stdin for shutdown. See the [v1 wire contract](../docs/PROTOCOL.md).
 
 ```powershell
 cargo build --release --locked

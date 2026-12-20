@@ -1,50 +1,79 @@
 part of 'view.dart';
 
+// Keep the outline independent from selection and avoid changing the layout
+// when keyboard focus enters an icon button or a collection.
+Widget _focusFrame(Widget child) => Focus(
+  canRequestFocus: false,
+  skipTraversal: true,
+  child: Builder(
+    builder: (context) => DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Focus.of(context).hasFocus
+            ? Border.all(color: studio.focusRing, width: 2)
+            : null,
+      ),
+      child: child,
+    ),
+  ),
+);
+
 Widget _button(
   IconData icon,
   String label,
   VoidCallback? tap, {
   bool active = false,
   Color color = _muted,
-  double width = 32,
-  double size = 16,
+  double size = 20,
   String? text,
 }) {
   final fg = tap == null
-      ? const Color(0xff61646a)
+      ? _muted.withValues(alpha: .45)
       : active
-      ? _gold
+      ? _accent
       : color;
-  return Tooltip(
-    message: label,
-    child: Material(
-      color: active ? _warm : Colors.transparent,
-      borderRadius: BorderRadius.circular(6),
-      child: InkWell(
-        onTap: tap,
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox(
-          height: 32,
-          width: text == null ? width : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (text != null) const SizedBox(width: 12),
-              Icon(icon, size: size, color: fg),
-              if (text != null)
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 11, right: 9),
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _text(12, fg, FontWeight.w500),
+  return Semantics(
+    button: true,
+    enabled: tap != null,
+    selected: active,
+    child: Tooltip(
+      message: label,
+      child: _focusFrame(
+        Material(
+          color: active ? _selected : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            onTap: tap,
+            hoverColor: studio.raised,
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              child: text == null
+                  ? Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Icon(icon, size: size, color: fg),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: size, color: fg),
+                          const SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _text(15, fg, FontWeight.w500),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       ),
@@ -60,30 +89,32 @@ PopupMenuItem<T> _item<T>(
   bool destructive = false,
 }) => PopupMenuItem<T>(
   value: value,
-  height: 38,
-  child: Row(
-    children: [
-      if (icon != null)
-        Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: Icon(icon, color: destructive ? _red : _muted, size: 15),
-        ),
-      Expanded(
-        child: Text(
-          label,
-          overflow: TextOverflow.ellipsis,
-          style: _text(
-            13,
-            destructive
-                ? _red
-                : checked
-                ? _gold
-                : _ink,
+  height: 44,
+  child: Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        if (icon != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: Icon(icon, color: destructive ? _red : _muted, size: 18),
+          ),
+        Expanded(
+          child: Text(
+            label,
+            style: _text(
+              15,
+              destructive
+                  ? _red
+                  : checked
+                  ? _accent
+                  : _ink,
+            ),
           ),
         ),
-      ),
-      if (checked) const Icon(LucideIcons.check, color: _gold, size: 15),
-    ],
+        if (checked) const Icon(LucideIcons.check, color: _accent, size: 18),
+      ],
+    ),
   ),
 );
 
@@ -94,207 +125,248 @@ Widget _menu<T>({
   required ValueChanged<T> select,
   String? text,
   bool active = false,
-  double width = 32,
+  bool arrow = false,
+  double? width,
 }) {
-  final color = active ? _gold : _muted;
-  return PopupMenuButton<T>(
-    tooltip: label,
-    position: PopupMenuPosition.under,
-    offset: const Offset(0, 5),
-    color: _panel,
-    surfaceTintColor: Colors.transparent,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(9),
-      side: const BorderSide(color: _line),
-    ),
-    constraints: const BoxConstraints(minWidth: 186, maxWidth: 270),
-    itemBuilder: (context) => items(),
-    onSelected: select,
-    child: Container(
-      height: 32,
-      width: text == null ? width : null,
-      padding: EdgeInsets.symmetric(horizontal: text == null ? 0 : 9),
-      decoration: BoxDecoration(
-        color: active ? _warm : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+  final color = active ? _accent : _ink;
+  return _focusFrame(
+    PopupMenuButton<T>(
+      tooltip: label,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 5),
+      color: studio.raised,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(9),
+        side: const BorderSide(color: _line),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 16, color: color),
-          if (text != null) ...[
-            const SizedBox(width: 7),
-            Text(text, style: _text(12, active ? _gold : _ink)),
-            const SizedBox(width: 6),
-            Icon(LucideIcons.chevronDown, size: 13, color: color),
+      constraints: const BoxConstraints(minWidth: 210, maxWidth: 320),
+      itemBuilder: (context) => items(),
+      onSelected: select,
+      child: Container(
+        height: 40,
+        width: text == null ? 40 : width,
+        padding: EdgeInsets.symmetric(horizontal: text == null ? 0 : 12),
+        decoration: BoxDecoration(
+          color: active ? _selected : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: text == null ? null : Border.all(color: _outline),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 18, color: color),
+            if (text != null) ...[
+              const SizedBox(width: 9),
+              Flexible(
+                fit: arrow ? FlexFit.tight : FlexFit.loose,
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(15, color),
+                ),
+              ),
+              if (arrow) Icon(LucideIcons.chevronDown, size: 16, color: color),
+            ],
           ],
-        ],
+        ),
       ),
     ),
   );
 }
 
-enum _More { all, remove, copy, paste, export }
+enum _More {
+  all,
+  remove,
+  copy,
+  paste,
+  export,
+  advance,
+  fit,
+  undo,
+  smaller,
+  larger,
+}
 
 extension _Controls on _LibraryViewState {
+  Widget _searchField() => Tooltip(
+    message: 'Search photos, tags or cameras   ${studio.shortcut('Ctrl+F')}',
+    child: TextField(
+      focusNode: _typing,
+      controller: _search,
+      style: _text(),
+      cursorColor: _accent,
+      textAlignVertical: TextAlignVertical.center,
+      onChanged: (q) => c.filter(query: q),
+      onSubmitted: (_) => _keys.requestFocus(),
+      decoration: InputDecoration(
+        isDense: true,
+        filled: true,
+        fillColor: _toolbarBackground,
+        hintText: 'Search photos',
+        hintStyle: _text(15, _muted),
+        prefixIcon: const Icon(LucideIcons.search, color: _muted, size: 18),
+        prefixIconConstraints: const BoxConstraints.tightFor(
+          width: 40,
+          height: 40,
+        ),
+        suffixIcon: c.query.isEmpty
+            ? null
+            : _button(
+                LucideIcons.x,
+                'Clear search',
+                () => c.filter(query: ''),
+                size: 18,
+              ),
+        suffixIconConstraints: const BoxConstraints.tightFor(
+          width: 40,
+          height: 40,
+        ),
+        constraints: const BoxConstraints(minHeight: 40, maxHeight: 60),
+        contentPadding: const EdgeInsets.only(right: 8),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: _outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: studio.focusRing, width: 2),
+        ),
+      ),
+    ),
+  );
+
   Widget _toolbar({required bool info, required bool sidebar}) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
-      final wide = width >= 775;
-      final labelSort = width >= 660;
-      final filter = c.minimum == 0 ? 'Rating' : '${c.minimum}★ & up';
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 13, 14, 10),
+      final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
+      final wide = width >= 930 && scale <= 1.25;
+      final compact = width < 620 || scale > 1.4;
+      final inset = width >= 780 ? 24.0 : 12.0;
+      final spacing = SizedBox(width: compact ? 4 : 12);
+      return Container(
+        height: _headerHeight,
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        decoration: const BoxDecoration(
+          color: _toolbarBackground,
+          border: Border(bottom: BorderSide(color: _line)),
+        ),
         child: Row(
           children: [
-            if (!sidebar)
-              _menu<LibrarySection>(
-                icon: LucideIcons.panelLeft,
-                label: 'Collections',
-                items: () => [
-                  for (final section in LibrarySection.values)
-                    _item(section, section.label),
-                ],
-                select: (s) => c.browse(section: s),
+            if (!sidebar) ...[
+              _button(
+                LucideIcons.panelLeft,
+                'Show collections',
+                () => _showSidebar(true),
               ),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      c.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _text(wide ? 18 : 16, _ink, FontWeight.w600),
-                    ),
-                  ),
-                  const SizedBox(width: 9),
-                  Text('${c.visible.length}', style: _text(12, _muted)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: (width * .28).clamp(115, 290),
-              height: 32,
-              child: TextField(
-                focusNode: _typing,
-                controller: _search,
-                style: _text(13),
-                cursorColor: _gold,
-                textAlignVertical: TextAlignVertical.center,
-                onChanged: (q) => c.filter(query: q),
-                onSubmitted: (_) => _keys.requestFocus(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  filled: true,
-                  fillColor: _panel,
-                  hintText: wide
-                      ? 'Search photos, tags, cameras'
-                      : 'Search photos',
-                  hintStyle: _text(12, _muted),
-                  prefixIcon: const Icon(
-                    LucideIcons.search,
-                    color: _muted,
-                    size: 15,
-                  ),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 34,
-                    minHeight: 32,
-                  ),
-                  suffixIcon: c.query.isEmpty
-                      ? null
-                      : _button(
-                          LucideIcons.x,
-                          'Clear search',
-                          () => c.filter(query: ''),
-                          size: 14,
+              spacing,
+            ],
+            if (!compact || c.isEmpty)
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Tooltip(
+                        message: c.title,
+                        child: Text(
+                          c.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _text(wide ? 22 : 19, _ink, FontWeight.w600),
                         ),
-                  suffixIconConstraints: const BoxConstraints(
-                    maxHeight: 30,
-                    maxWidth: 32,
-                  ),
-                  constraints: const BoxConstraints.tightFor(height: 32),
-                  contentPadding: const EdgeInsets.fromLTRB(0, 6, 6, 6),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(7),
-                    borderSide: const BorderSide(color: _line),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(7),
-                    borderSide: const BorderSide(color: _line),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(7),
-                    borderSide: const BorderSide(color: _gold),
-                  ),
+                      ),
+                    ),
+                    if (!c.isEmpty && wide) ...[
+                      const SizedBox(width: 16),
+                      Flexible(
+                        child: Text(
+                          '${c.visible.length} ${c.visible.length == 1 ? 'photo' : 'photos'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _text(15, _muted),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            _menu<int>(
-              icon: LucideIcons.star,
-              label: 'Filter by rating',
-              text: wide ? filter : null,
-              active: c.minimum > 0,
-              items: () => [
-                for (var i = 0; i <= 5; i++)
-                  _item(
-                    i,
-                    i == 0
-                        ? 'Any rating'
-                        : i == 5
-                        ? '5 stars'
-                        : '$i ${i == 1 ? 'star' : 'stars'} & up',
-                    checked: i == c.minimum,
-                  ),
-              ],
-              select: (i) => c.filter(minimum: i),
-            ),
-            _menu<(PhotoSort, bool)>(
-              icon: c.descending
-                  ? LucideIcons.arrowDownWideNarrow
-                  : LucideIcons.arrowUpNarrowWide,
-              label: 'Sort photos',
-              text: labelSort ? c.sort.label : null,
-              items: () => [
-                for (final sort in PhotoSort.values)
-                  _item(
-                    (
-                      sort,
-                      sort == c.sort ? c.descending : sort != PhotoSort.name,
-                    ),
-                    sort.label,
-                    checked: c.sort == sort,
-                  ),
-                const PopupMenuDivider(),
-                _item(
-                  (c.sort, !c.descending),
-                  c.descending ? 'Switch to ascending' : 'Switch to descending',
-                  icon: LucideIcons.arrowDownUp,
+            if (!c.isEmpty) ...[
+              if (compact)
+                Expanded(child: _searchField())
+              else ...[
+                spacing,
+                SizedBox(
+                  width: (width * .26).clamp(165, 276),
+                  child: _searchField(),
                 ),
               ],
-              select: (s) => c.orderBy(s.$1, descending: s.$2),
-            ),
-            if (!c.isEmpty) ...[
-              if (c.canUndoCull && MediaQuery.sizeOf(context).width >= 1150)
+              spacing,
+              _menu<int>(
+                icon: LucideIcons.listFilter,
+                label: 'Filter by rating',
+                text: wide
+                    ? (c.minimum == 0 ? 'Filters' : '${c.minimum}+')
+                    : null,
+                width: 112,
+                active: c.minimum > 0,
+                items: () => [
+                  for (var i = 0; i <= 5; i++)
+                    _item(
+                      i,
+                      i == 0
+                          ? 'Any rating'
+                          : i == 5
+                          ? '5 stars'
+                          : '$i ${i == 1 ? 'star' : 'stars'} & up',
+                      checked: i == c.minimum,
+                    ),
+                ],
+                select: (i) => c.filter(minimum: i),
+              ),
+              spacing,
+              _menu<(PhotoSort, bool)>(
+                icon: LucideIcons.arrowUpDown,
+                label: 'Sort photos',
+                text: wide ? c.sort.label : null,
+                width: 196,
+                arrow: true,
+                items: () => [
+                  for (final sort in PhotoSort.values)
+                    _item(
+                      (
+                        sort,
+                        sort == c.sort ? c.descending : sort != PhotoSort.name,
+                      ),
+                      sort.label,
+                      checked: c.sort == sort,
+                    ),
+                  const PopupMenuDivider(),
+                  _item(
+                    (c.sort, !c.descending),
+                    c.descending
+                        ? 'Switch to ascending'
+                        : 'Switch to descending',
+                    icon: LucideIcons.arrowDownUp,
+                  ),
+                ],
+                select: (s) => c.orderBy(s.$1, descending: s.$2),
+              ),
+              if (c.canUndoCull && !compact) ...[
+                spacing,
                 _button(
                   LucideIcons.undo2,
-                  'Undo rating or flag   Ctrl+Z',
+                  'Undo rating or flag   ${studio.shortcut('Ctrl+Z')}',
                   c.undoCull,
                 ),
-              if (widget.onCompare != null && c.visible.length > 1)
-                _button(
-                  LucideIcons.columns2,
-                  'Compare two photos   Q',
-                  widget.onCompare,
-                ),
-              _separator,
+              ],
+              spacing,
               _button(
-                LucideIcons.panelRight,
+                LucideIcons.info,
                 info ? 'Hide photo info' : 'Show photo info',
-                () => c.setLayout(showInfo: !info),
+                () => _showInfo(!info),
                 active: info,
+                size: 22,
               ),
             ],
           ],
@@ -325,11 +397,30 @@ extension _Controls on _LibraryViewState {
     },
   );
 
-  Widget _more(bool compact) => _menu<_More>(
+  Widget _more({required bool compact, required bool showSize}) => _menu<_More>(
     icon: LucideIcons.ellipsis,
     label: 'Selection actions',
     items: () => [
       _item(_More.all, 'Select all', icon: LucideIcons.listChecks),
+      _item(
+        _More.advance,
+        'Auto-advance after rating or flag',
+        icon: LucideIcons.chevronsRight,
+        checked: c.advance,
+      ),
+      if (c.canUndoCull)
+        _item(_More.undo, 'Undo rating or flag', icon: LucideIcons.undo2),
+      _item(
+        _More.fit,
+        c.fit ? 'Fill tiles' : 'Fit entire photos',
+        icon: LucideIcons.maximize,
+      ),
+      if (showSize) ...[
+        if (c.tileWidth > 140)
+          _item(_More.smaller, 'Smaller thumbnails', icon: LucideIcons.grid3x3),
+        if (c.tileWidth < 340)
+          _item(_More.larger, 'Larger thumbnails', icon: LucideIcons.grid2x2),
+      ],
       if (compact) ...[
         _item(_More.copy, 'Copy edits', icon: LucideIcons.copy),
         if (widget.canPaste)
@@ -348,6 +439,16 @@ extension _Controls on _LibraryViewState {
       switch (action) {
         case _More.all:
           c.selectAll();
+        case _More.advance:
+          c.toggleAdvance();
+        case _More.undo:
+          c.undoCull();
+        case _More.fit:
+          c.setLayout(fit: !c.fit);
+        case _More.larger:
+          c.setLayout(tileWidth: c.tileWidth + 40);
+        case _More.smaller:
+          c.setLayout(tileWidth: c.tileWidth - 40);
         case _More.copy:
           widget.onCopy();
         case _More.paste:
@@ -360,133 +461,172 @@ extension _Controls on _LibraryViewState {
     },
   );
 
+  Widget _thumbnailSize() {
+    final value = _dragWidth ?? c.tileWidth;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _button(
+          LucideIcons.grid3x3,
+          'Smaller thumbnails',
+          value <= 140 ? null : () => c.setLayout(tileWidth: value - 40),
+          size: 17,
+        ),
+        SizedBox(
+          width: 104,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+            ),
+            child: Slider(
+              min: 140,
+              max: 340,
+              value: value,
+              activeColor: _muted,
+              thumbColor: _ink,
+              inactiveColor: _outline,
+              semanticFormatterCallback: (v) => 'Thumbnail width ${v.round()}',
+              onChanged: _resize,
+              onChangeEnd: (v) {
+                _dragWidth = null;
+                c.setLayout(tileWidth: v);
+              },
+            ),
+          ),
+        ),
+        _button(
+          LucideIcons.grid2x2,
+          'Larger thumbnails',
+          value >= 340 ? null : () => c.setLayout(tileWidth: value + 40),
+        ),
+      ],
+    );
+  }
+
   Widget _actions() => LayoutBuilder(
     builder: (context, box) {
-      final compact = box.maxWidth < 665;
+      final width = box.maxWidth;
+      final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
+      final showEdit = widget.onEdit != null;
+      final showCompare = widget.onCompare != null && c.visible.length > 1;
+      final split = width < 610 || (width < 780 && scale > 1.4);
+      final wide = width >= 1010 && scale <= 1.25;
+      // Keep the transfer commands in the overflow menu until there is
+      // enough room beside Edit and Compare to give each button a full target.
+      final showSelectionTools =
+          width >= (showEdit || showCompare ? 1300 : 720);
+      final showSize = wide || (width >= 960 && showSelectionTools);
       final current = c.current!;
       final count = c.selectionCount;
       final selected = c.selected;
-      final rating = selected.every((p) => p.rating == current.rating)
-          ? current.rating
-          : 0;
-      final flag = selected.every((p) => p.flag == current.flag)
-          ? current.flag
-          : 0;
+      final ratings = RatingBar(
+        photo: current,
+        rate: _rate,
+        flag: _flag,
+        mixedRatings: selected.any((p) => p.rating != current.rating),
+        mixedFlags: selected.any((p) => p.flag != current.flag),
+        compact: !wide && (!split || width < 480),
+      );
+      final tools = <Widget>[
+        _button(LucideIcons.tag, 'Add tag', _tag),
+        _addMenu(),
+        if (showSelectionTools) ...[
+          _button(
+            LucideIcons.copy,
+            'Copy edits from active photo',
+            widget.onCopy,
+          ),
+          _button(
+            LucideIcons.clipboardPaste,
+            'Paste edits to selection',
+            widget.canPaste ? widget.onPaste : null,
+          ),
+          _button(LucideIcons.share, 'Export selection', widget.onExport),
+        ],
+        _more(compact: !showSelectionTools, showSize: !showSize),
+      ];
+      final showName = wide && count == 1;
+      final selection = Expanded(
+        child: Tooltip(
+          message: showName ? current.name : '$count selected',
+          excludeFromSemantics: true,
+          child: Text.rich(
+            TextSpan(
+              text: width >= 780 || split ? '$count selected' : '$count',
+              style: _text(15, _ink, FontWeight.w500),
+              children: [
+                if (showName)
+                  TextSpan(
+                    text: '   ${current.name}',
+                    style: _text(14, _muted),
+                  ),
+              ],
+            ),
+            semanticsLabel: showName
+                ? '1 selected, ${current.name}'
+                : '$count selected',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+      final actions = Row(
+        children: [
+          selection,
+          if (!split) ...[ratings, if (wide) const SizedBox(width: 16)],
+          if (showCompare)
+            _button(
+              LucideIcons.columns2,
+              'Compare two photos   Q',
+              widget.onCompare,
+              text: wide ? 'Compare' : null,
+              color: _ink,
+            ),
+          if (!split) ...tools,
+          if (showSize) ...[_separator, _thumbnailSize()],
+          if (showEdit) ...[
+            const SizedBox(width: 8),
+            SizedBox(
+              width: scale > 1.4
+                  ? 154
+                  : wide
+                  ? 120
+                  : 104,
+              height: scale > 1.4 ? 48 : 40,
+              child: FilledButton.icon(
+                onPressed: widget.onEdit,
+                icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+                label: const Text('Edit'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
       return Container(
-        height: 48,
+        height: split ? 108 : 68,
+        padding: EdgeInsets.symmetric(horizontal: wide ? 24 : 10),
         decoration: const BoxDecoration(
           color: _panel,
           border: Border(top: BorderSide(color: _line)),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          primary: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: box.maxWidth),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const SizedBox(width: 16),
-                    Text(
-                      '$count selected',
-                      style: _text(12, count > 1 ? _gold : _muted),
-                    ),
-                    _separator,
-                    for (var i = 1; i <= 5; i++)
-                      _button(
-                        i <= rating ? Icons.star_rounded : LucideIcons.star,
-                        '${i == rating ? 'Clear rating' : 'Rate $i'}  ·  ${i == rating ? 0 : i}',
-                        () => _rate(i == rating ? 0 : i),
-                        color: i <= rating ? _gold : _muted,
-                        width: compact ? 22 : 24,
-                        size: i <= rating ? 19 : 15,
-                      ),
-                    _separator,
-                    _button(
-                      LucideIcons.flag,
-                      flag == 1 ? 'Clear pick  ·  U' : 'Pick  ·  P',
-                      () => _flag(flag == 1 ? 0 : 1),
-                      active: flag == 1,
-                    ),
-                    _button(
-                      LucideIcons.ban,
-                      flag == -1 ? 'Clear reject  ·  U' : 'Reject  ·  X',
-                      () => _flag(flag == -1 ? 0 : -1),
-                      color: flag == -1 ? _red : _muted,
-                    ),
-                    _separator,
-                    _button(LucideIcons.tag, 'Add tag', _tag),
-                    _addMenu(),
-                    if (!compact) ...[
-                      _button(
-                        LucideIcons.copy,
-                        'Copy edits from active photo',
-                        widget.onCopy,
-                      ),
-                      _button(
-                        LucideIcons.clipboardPaste,
-                        'Paste edits to selection',
-                        widget.canPaste ? widget.onPaste : null,
-                      ),
-                      _button(
-                        LucideIcons.share,
-                        'Export selection',
-                        widget.onExport,
-                      ),
-                    ],
-                    _more(compact),
-                  ],
-                ),
-                Row(
-                  children: [
-                    _button(
-                      c.fit ? LucideIcons.maximize : LucideIcons.minimize,
-                      c.fit ? 'Fill tiles' : 'Fit entire photos',
-                      () => c.setLayout(fit: !c.fit),
-                    ),
-                    SizedBox(
-                      width: compact ? 90 : 116,
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 3,
-                          thumbShape: const RoundSliderThumbShape(
-                            enabledThumbRadius: 5,
-                          ),
-                          overlayShape: const RoundSliderOverlayShape(
-                            overlayRadius: 12,
-                          ),
-                        ),
-                        child: Slider(
-                          min: 140,
-                          max: 340,
-                          value: _dragWidth ?? c.tileWidth,
-                          activeColor: _gold,
-                          inactiveColor: const Color(0xff45484d),
-                          semanticFormatterCallback: (v) =>
-                              'Thumbnail width ${v.round()}',
-                          onChanged: _resize,
-                          onChangeEnd: (v) {
-                            _dragWidth = null;
-                            c.setLayout(tileWidth: v);
-                          },
-                        ),
-                      ),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.only(right: 16),
-                      child: Icon(
-                        LucideIcons.layoutGrid,
-                        size: 15,
-                        color: _muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            actions,
+            if (split)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  ratings,
+                  Row(children: tools),
+                ],
+              ),
+          ],
         ),
       );
     },

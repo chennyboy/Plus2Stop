@@ -6,84 +6,8 @@ import 'package:window_manager/window_manager.dart';
 import 'library/library.dart';
 import 'jobs.dart';
 import 'delivery.dart';
-
-const gold = Color(0xffe6b878),
-    ink = Color(0xffeff0f2),
-    dust = Color(0xffb4b8c0),
-    panel = Color(0xff1c1e21),
-    border = Color(0xff303236),
-    base = Color(0xff141517);
-const text = TextStyle(fontFamily: 'Segoe UI', fontSize: 13, color: ink);
-const small = TextStyle(fontFamily: 'Segoe UI', fontSize: 12, color: dust);
-const line = BorderSide(color: border);
-const gap = SizedBox(width: 8);
-const rule = VerticalDivider(
-  width: 21,
-  indent: 10,
-  endIndent: 10,
-  color: border,
-);
-ThemeData darkTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: gold,
-    brightness: Brightness.dark,
-    surface: panel,
-    primary: gold,
-    onPrimary: base,
-  );
-  return ThemeData(
-    colorScheme: scheme,
-    scaffoldBackgroundColor: base,
-    fontFamily: 'Segoe UI',
-    splashFactory: NoSplash.splashFactory,
-    dividerColor: border,
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-        textStyle: text.copyWith(fontWeight: FontWeight.w600),
-        minimumSize: const Size(68, 34),
-      ),
-    ),
-    dialogTheme: DialogThemeData(
-      backgroundColor: panel,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: line,
-      ),
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: base,
-      isDense: true,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(6),
-        borderSide: line,
-      ),
-    ),
-    popupMenuTheme: PopupMenuThemeData(
-      color: const Color(0xff26282c),
-      textStyle: text,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-        side: line,
-      ),
-    ),
-    tooltipTheme: TooltipThemeData(
-      waitDuration: const Duration(milliseconds: 400),
-      decoration: BoxDecoration(
-        color: const Color(0xff383a40),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      textStyle: text.copyWith(fontSize: 12),
-    ),
-    snackBarTheme: const SnackBarThemeData(
-      backgroundColor: Color(0xff36383d),
-      contentTextStyle: text,
-      actionTextColor: gold,
-      behavior: SnackBarBehavior.floating,
-    ),
-  );
-}
+import 'theme.dart';
+export 'theme.dart';
 
 Widget action(
   IconData icon,
@@ -93,29 +17,30 @@ Widget action(
   bool active = false,
   bool filled = false,
   bool compact = false,
-  double size = 16,
-  double height = 32,
+  double size = 18,
+  double height = 40,
   double? width,
   Color? color,
 }) {
   final fg = filled
       ? base
       : active
-      ? gold
+      ? accent
       : color ?? (label == null ? dust : ink);
   return Tooltip(
-    message: hint,
+    message: shortcut(hint),
     child: SizedBox(
       height: height,
       width: width ?? (label == null ? height : null),
       child: TextButton(
         style: TextButton.styleFrom(
           foregroundColor: fg,
-          disabledForegroundColor: dust.withValues(alpha: .60),
+          overlayColor: filled ? canvasMatte : accent,
+          disabledForegroundColor: dust.withValues(alpha: .5),
           backgroundColor: filled
-              ? (press == null ? border : gold)
+              ? (press == null ? border : accent)
               : active
-              ? gold.withValues(alpha: .1)
+              ? selectedSurface
               : null,
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -133,7 +58,11 @@ Widget action(
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: size),
+            Icon(
+              icon,
+              size: size,
+              semanticLabel: label == null ? hint.split('   ').first : null,
+            ),
             if (label != null) ...[
               gap,
               Flexible(
@@ -151,175 +80,114 @@ Widget action(
   );
 }
 
-class TopBar extends StatelessWidget {
-  final VoidCallback library, help, import, export, care;
-  final VoidCallback? edit;
-  final bool developing, hasSelection;
-  final JobProgress progress;
-  final ExportQueue queue;
-  final VoidCallback showQueue;
-  const TopBar({
-    super.key,
-    required this.library,
-    required this.care,
-    required this.help,
-    required this.import,
-    required this.export,
-    required this.edit,
-    required this.developing,
-    required this.hasSelection,
-    required this.progress,
-    required this.queue,
-    required this.showQueue,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 1120;
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: panel,
-        border: Border(bottom: line),
-      ),
-      child: SizedBox(
-        height: 56,
-        child: Row(
-          children: [
-            const SizedBox(width: 18),
-            const Icon(LucideIcons.aperture, color: gold, size: 24),
-            gap,
-            const Text(
-              '+2STOP',
-              semanticsLabel: 'Plus2Stop',
-              style: TextStyle(
-                fontFamily: 'Segoe UI',
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                letterSpacing: .6,
-                color: ink,
-              ),
-            ),
-            const SizedBox(width: 24),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: base,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: Row(
-                  children: [
-                    action(
-                      LucideIcons.layoutGrid,
-                      'Library   G',
-                      library,
-                      active: !developing,
-                      label: 'Library',
-                    ),
-                    action(
-                      LucideIcons.slidersHorizontal,
-                      'Develop   D',
-                      edit,
-                      active: developing,
-                      label: 'Develop',
-                    ),
-                  ],
+/// The glyph stays centered on the 60 point rail, even with text scaling.
+Widget railButton(
+  IconData icon,
+  String hint,
+  VoidCallback? press, {
+  bool selected = false,
+  bool primary = false,
+}) {
+  final filled = selected || primary;
+  return Semantics(
+    selected: primary ? null : selected,
+    child: Tooltip(
+      message: shortcut(hint),
+      child: SizedBox.square(
+        dimension: 44,
+        child: IconButton(
+          onPressed: press,
+          icon: Icon(
+            icon,
+            size: primary ? 24 : 22,
+            semanticLabel: hint.split('   ').first,
+          ),
+          style:
+              IconButton.styleFrom(
+                padding: EdgeInsets.zero,
+                backgroundColor: primary
+                    ? accent
+                    : selected
+                    ? ink
+                    : null,
+                foregroundColor: filled ? base : const Color(0xffe1e1e4),
+                shape: primary
+                    ? const CircleBorder()
+                    : RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+              ).copyWith(
+                side: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? BorderSide(
+                          color: filled ? const Color(0xff16659c) : focusRing,
+                          width: 3,
+                        )
+                      : null,
                 ),
               ),
-            ),
-            Expanded(
-              child: DragToMoveArea(
-                child: Container(color: Colors.transparent),
+        ),
+      ),
+    ),
+  );
+}
+
+class BrowseRail extends StatelessWidget {
+  final bool home, empty;
+  final LibraryPanel section;
+  final VoidCallback goHome, add, care, help;
+  final ValueChanged<LibraryPanel> browse;
+  const BrowseRail({
+    super.key,
+    required this.home,
+    required this.empty,
+    required this.section,
+    required this.goHome,
+    required this.add,
+    required this.care,
+    required this.help,
+    required this.browse,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    Widget target(IconData icon, String hint, LibraryPanel value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: railButton(
+        icon,
+        hint,
+        () => browse(value),
+        selected: !home && section == value,
+      ),
+    );
+    return Material(
+      color: toolRail,
+      child: SizedBox(
+        width: 60,
+        child: Column(
+          children: [
+            const SizedBox(height: 14),
+            if (!empty) ...[
+              railButton(
+                LucideIcons.plus,
+                'Add photos   Ctrl+I',
+                add,
+                primary: true,
               ),
-            ),
-            action(
-              LucideIcons.databaseBackup,
-              'Catalog care   F8',
-              care,
-              label: wide ? 'Catalog' : null,
-            ),
-            ListenableBuilder(
-              listenable: queue,
-              builder: (context, _) => action(
-                queue.failed > 0
-                    ? LucideIcons.triangleAlert
-                    : queue.paused
-                    ? LucideIcons.pause
-                    : LucideIcons.listOrdered,
-                'Export queue',
-                showQueue,
-                active: queue.pending > 0 || queue.failed > 0,
-                label: wide && queue.pending > 0 ? '${queue.pending}' : null,
-              ),
-            ),
-            ListenableBuilder(
-              listenable: progress,
-              builder: (context, _) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (progress.running) ...[
-                    SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        value: progress.total == 0
-                            ? null
-                            : progress.finished / progress.total,
-                      ),
-                    ),
-                    gap,
-                    Text(
-                      '${progress.label} ${progress.total == 0 ? '…' : '${progress.finished}/${progress.total}'}',
-                      style: small,
-                    ),
-                    action(
-                      LucideIcons.x,
-                      'Stop after this photo',
-                      progress.cancelled ? null : progress.cancel,
-                    ),
-                  ] else ...[
-                    action(
-                      LucideIcons.keyboard,
-                      'Keyboard shortcuts   ?',
-                      help,
-                    ),
-                    rule,
-                    action(
-                      LucideIcons.import,
-                      'Import photos   Ctrl+I',
-                      import,
-                      label: wide ? 'Import' : null,
-                    ),
-                    gap,
-                    action(
-                      LucideIcons.share,
-                      'Export   Ctrl+Shift+E',
-                      hasSelection ? export : null,
-                      label: 'Export',
-                      filled: hasSelection,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 18),
-            action(
-              LucideIcons.minus,
-              'Minimize',
-              windowManager.minimize,
-              size: 15,
-              width: 40,
-            ),
-            action(
-              LucideIcons.square,
-              'Maximize or restore',
-              () async => await windowManager.isMaximized()
-                  ? windowManager.unmaximize()
-                  : windowManager.maximize(),
-              size: 13,
-              width: 40,
-            ),
-            action(LucideIcons.x, 'Close', windowManager.close, width: 42),
-            const SizedBox(width: 4),
+              const SizedBox(height: 14),
+            ],
+            railButton(LucideIcons.house, 'Home', goHome, selected: home),
+            if (!empty) ...[
+              const Divider(indent: 14, endIndent: 14, height: 30),
+              target(LucideIcons.images, 'Library   G', LibraryPanel.photos),
+              target(LucideIcons.album, 'Albums', LibraryPanel.albums),
+              target(LucideIcons.tags, 'Tags', LibraryPanel.tags),
+            ],
+            const Spacer(),
+            railButton(LucideIcons.database, 'Catalog care   F8', care),
+            const SizedBox(height: 10),
+            railButton(LucideIcons.circleHelp, 'Keyboard shortcuts   ?', help),
+            const SizedBox(height: 14),
           ],
         ),
       ),
@@ -327,15 +195,423 @@ class TopBar extends StatelessWidget {
   }
 }
 
+class WindowStrip extends StatelessWidget {
+  const WindowStrip(this.title, {super.key});
+  final String title;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xff1c1c1e),
+    child: SizedBox(
+      height: 32,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DragToMoveArea(
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 135),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: small.copyWith(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
+          if (!Platform.isMacOS)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  action(
+                    LucideIcons.minus,
+                    'Minimize',
+                    windowManager.minimize,
+                    height: 32,
+                    width: 42,
+                    size: 15,
+                  ),
+                  action(
+                    LucideIcons.square,
+                    'Maximize or restore',
+                    () async => await windowManager.isMaximized()
+                        ? windowManager.unmaximize()
+                        : windowManager.maximize(),
+                    height: 32,
+                    width: 42,
+                    size: 13,
+                  ),
+                  action(
+                    LucideIcons.x,
+                    'Close',
+                    windowManager.close,
+                    height: 32,
+                    width: 42,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class TopBar extends StatelessWidget {
+  final String title;
+  final VoidCallback goHome, library, help, import, care, showQueue;
+  final VoidCallback? export, undo, redo, before, focus, exchange;
+  final bool editing, comparing, split, empty;
+  final JobProgress progress;
+  final ExportQueue queue;
+  const TopBar({
+    super.key,
+    required this.title,
+    required this.goHome,
+    required this.library,
+    required this.help,
+    required this.import,
+    required this.care,
+    required this.showQueue,
+    required this.progress,
+    required this.queue,
+    this.export,
+    this.before,
+    this.exchange,
+    this.undo,
+    this.redo,
+    this.focus,
+    this.editing = false,
+    this.comparing = false,
+    this.split = false,
+    this.empty = false,
+  });
+
+  Widget _menu() {
+    PopupMenuItem<VoidCallback> item(
+      IconData icon,
+      String label,
+      VoidCallback call,
+    ) => PopupMenuItem(
+      value: call,
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: dust),
+          const SizedBox(width: 12),
+          Flexible(child: Text(shortcut(label), style: text)),
+        ],
+      ),
+    );
+    return PopupMenuButton<VoidCallback>(
+      tooltip: 'More actions',
+      position: PopupMenuPosition.under,
+      icon: const Icon(
+        LucideIcons.ellipsis,
+        color: ink,
+        size: 22,
+        semanticLabel: 'More actions',
+      ),
+      onSelected: (call) => call(),
+      itemBuilder: (_) => [
+        item(LucideIcons.house, 'Home', goHome),
+        item(LucideIcons.images, 'Library   G', library),
+        if (!comparing) ...[
+          item(LucideIcons.imagePlus, 'Add photos   Ctrl+I', import),
+          if (exchange != null)
+            item(LucideIcons.fileText, 'Portable edits   Ctrl+S', exchange!),
+          item(LucideIcons.database, 'Catalog care   F8', care),
+        ],
+        item(LucideIcons.listChecks, 'Export queue', showQueue),
+        item(LucideIcons.keyboard, 'Keyboard shortcuts   ?', help),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact =
+        MediaQuery.sizeOf(context).width < 1000 ||
+        MediaQuery.textScalerOf(context).scale(15) > 20;
+    final photo = editing || comparing;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!Platform.isMacOS) WindowStrip(title),
+        Material(
+          color: const Color(0xff232325),
+          child: Container(
+            height: 56,
+            padding: const EdgeInsets.only(right: 12),
+            decoration: const BoxDecoration(border: Border(bottom: line)),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 60,
+                  child: Center(
+                    child: IconButton(
+                      tooltip: 'Plus2Stop Home',
+                      onPressed: goHome,
+                      style: IconButton.styleFrom(
+                        padding: const EdgeInsets.all(3),
+                      ),
+                      icon: Image.asset(
+                        'docs/plus2stop.png',
+                        height: 38,
+                        width: 38,
+                        semanticLabel: 'Plus2Stop Home',
+                      ),
+                    ),
+                  ),
+                ),
+                if (photo)
+                  action(
+                    LucideIcons.chevronLeft,
+                    'Library   G',
+                    library,
+                    label: 'Library',
+                    size: 20,
+                    compact: true,
+                  )
+                else
+                  Text(
+                    'Plus2Stop',
+                    style: text.copyWith(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                Expanded(
+                  child: DragToMoveArea(
+                    child: Container(color: Colors.transparent),
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: progress,
+                  builder: (context, _) {
+                    if (!progress.running) return const SizedBox.shrink();
+                    final label =
+                        '${progress.label} ${progress.total == 0 ? '…' : '${progress.finished}/${progress.total}'}';
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: 17,
+                          child: CircularProgressIndicator(
+                            semanticsLabel: label,
+                            strokeWidth: 2,
+                            value: progress.total == 0
+                                ? null
+                                : progress.finished / progress.total,
+                          ),
+                        ),
+                        gap,
+                        if (!compact)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 180),
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: small,
+                            ),
+                          ),
+                        action(
+                          LucideIcons.x,
+                          'Stop after this photo',
+                          progress.cancelled ? null : progress.cancel,
+                        ),
+                        rule,
+                      ],
+                    );
+                  },
+                ),
+                if (editing) ...[
+                  action(
+                    LucideIcons.undo2,
+                    'Undo   Ctrl+Z',
+                    undo,
+                    size: 20,
+                    height: 44,
+                  ),
+                  action(
+                    LucideIcons.redo2,
+                    'Redo   Ctrl+Y',
+                    redo,
+                    size: 20,
+                    height: 44,
+                  ),
+                  rule,
+                  action(
+                    LucideIcons.eye,
+                    'Before and after   B',
+                    before,
+                    active: split,
+                    size: 21,
+                    height: 44,
+                  ),
+                  action(
+                    LucideIcons.maximize,
+                    'Focus   F6',
+                    focus,
+                    size: 20,
+                    height: 44,
+                  ),
+                  rule,
+                ],
+                if (export != null) ...[
+                  if (photo)
+                    OutlinedButton.icon(
+                      onPressed: export,
+                      icon: const Icon(LucideIcons.upload, size: 18),
+                      label: const Text('Export'),
+                    )
+                  else
+                    action(
+                      LucideIcons.upload,
+                      'Export   Ctrl+Shift+E',
+                      export,
+                      label: compact ? null : 'Export',
+                    ),
+                  if (!photo) rule,
+                ],
+                if (!photo) ...[
+                  ListenableBuilder(
+                    listenable: queue,
+                    builder: (context, _) {
+                      if (empty && queue.entries.isEmpty) {
+                        return const SizedBox.shrink();
+                      }
+                      final count = queue.failed > 0
+                          ? '${queue.failed} failed'
+                          : queue.pending > 0
+                          ? '${queue.pending} pending'
+                          : '';
+                      return action(
+                        queue.failed > 0
+                            ? LucideIcons.triangleAlert
+                            : queue.paused && queue.pending > 0
+                            ? LucideIcons.pause
+                            : LucideIcons.listChecks,
+                        count.isEmpty ? 'Export queue' : 'Export queue, $count',
+                        showQueue,
+                        active: count.isNotEmpty,
+                        label: compact
+                            ? null
+                            : count.isEmpty
+                            ? 'Export queue'
+                            : count,
+                        size: 20,
+                      );
+                    },
+                  ),
+                  rule,
+                  action(
+                    LucideIcons.keyboard,
+                    'Keyboard shortcuts   ?',
+                    help,
+                    size: 21,
+                    height: 44,
+                  ),
+                ],
+                const SizedBox(width: 8),
+                _menu(),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class RatingBar extends StatelessWidget {
+  const RatingBar({
+    super.key,
+    required this.photo,
+    required this.rate,
+    required this.flag,
+    this.compact = false,
+    this.mixedRatings = false,
+    this.mixedFlags = false,
+  });
+  final Photo photo;
+  final ValueChanged<int> rate, flag;
+  final bool compact, mixedRatings, mixedFlags;
+  @override
+  Widget build(BuildContext context) {
+    final stars = mixedRatings ? 0 : photo.rating;
+    final flagValue = mixedFlags ? 0 : photo.flag;
+    final side = compact ? 34.0 : 40.0;
+    Widget mark(int value) {
+      final selected = flagValue == value;
+      final hint = selected
+          ? 'Remove flag   U'
+          : value == 1
+          ? 'Pick   P'
+          : 'Reject   X';
+      return Semantics(
+        selected: selected,
+        child: action(
+          value == 1 ? LucideIcons.flag : LucideIcons.flagOff,
+          hint,
+          () => flag(selected ? 0 : value),
+          active: selected,
+          height: 40,
+          width: side,
+          size: compact ? 18 : 21,
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: compact ? 246 : 302,
+      height: 40,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          mark(1),
+          mark(-1),
+          VerticalDivider(
+            width: compact ? 8 : 22,
+            indent: 9,
+            endIndent: 9,
+            color: fieldEdge,
+          ),
+          for (int i = 1; i <= 5; i++)
+            Semantics(
+              selected: stars == i,
+              child: action(
+                LucideIcons.star,
+                stars == i
+                    ? 'Clear rating   0'
+                    : '$i ${i == 1 ? 'star' : 'stars'}',
+                () => rate(stars == i ? 0 : i),
+                height: 40,
+                width: side,
+                color: i <= stars ? accent : dust,
+                size: compact ? 19 : 22,
+                active: i == stars,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class Filmstrip extends StatefulWidget {
-  final Photo current;
+  final int currentIndex;
   final List<Photo> photos;
   final ValueChanged<Photo> onOpen;
+  final VoidCallback? previous, next;
   const Filmstrip({
     super.key,
-    required this.current,
+    required this.currentIndex,
     required this.photos,
     required this.onOpen,
+    this.previous,
+    this.next,
   });
   @override
   State<Filmstrip> createState() => _FilmstripState();
@@ -343,128 +619,182 @@ class Filmstrip extends StatefulWidget {
 
 class _FilmstripState extends State<Filmstrip> {
   final _controller = ScrollController();
-  @override
-  void initState() {
-    super.initState();
-    _reveal();
-  }
-
-  @override
-  void didUpdateWidget(Filmstrip old) {
-    super.didUpdateWidget(old);
-    if (widget.current.id != old.current.id) _reveal();
-  }
+  double _extent = 0;
+  int _index = -1;
+  double _width = 0;
 
   void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!_controller.hasClients) return;
-    final x =
-        widget.photos.indexWhere((p) => p.id == widget.current.id) * 100.0;
+    if (!mounted || !_controller.hasClients || _index < 0) return;
+    final x = _index * _extent;
     final scroll = _controller.position;
     if (x < scroll.pixels ||
-        x + 112 > scroll.pixels + scroll.viewportDimension) {
-      _controller.animateTo(
-        (x + 56 - scroll.viewportDimension / 2).clamp(
-          0,
-          scroll.maxScrollExtent,
-        ),
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOut,
+        x + _extent > scroll.pixels + scroll.viewportDimension) {
+      final dest = (x + (_extent - scroll.viewportDimension) / 2).clamp(
+        0.0,
+        scroll.maxScrollExtent,
       );
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.jumpTo(dest);
+      } else {
+        _controller.animateTo(
+          dest,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+        );
+      }
     }
   });
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 91,
-    decoration: const BoxDecoration(
-      color: panel,
-      border: Border(top: line),
-    ),
-    child: Listener(
-      onPointerSignal: (event) {
-        if (event is PointerScrollEvent &&
-            _controller.hasClients &&
-            event.scrollDelta.dy != 0) {
-          _controller.position.pointerScroll(event.scrollDelta.dy);
-        }
-      },
-      child: ListView.builder(
-        controller: _controller,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-        scrollDirection: Axis.horizontal,
-        itemExtent: 100,
-        itemCount: widget.photos.length,
-        itemBuilder: (context, index) {
-          final photo = widget.photos[index];
-          final active = widget.current.id == photo.id;
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: Tooltip(
-              message: photo.name,
-              child: InkWell(
-                onTap: () => widget.onOpen(photo),
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(
-                      color: active ? gold : Colors.transparent,
-                      width: 1.5,
+  Widget _thumbnail(BuildContext context, int i) {
+    final photo = widget.photos[i];
+    final selected = i == widget.currentIndex;
+    final flag = switch (photo.flag) {
+      1 => 'Picked',
+      -1 => 'Rejected',
+      _ => 'Unflagged',
+    };
+    final description =
+        '${photo.name}, ${i + 1} of ${widget.photos.length}, $flag, ${photo.rating} stars';
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: description,
+      child: Tooltip(
+        message: photo.name,
+        excludeFromSemantics: true,
+        child: TextButton(
+          onPressed: () => widget.onOpen(photo),
+          style:
+              TextButton.styleFrom(
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.all(4),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ).copyWith(
+                side: WidgetStateProperty.resolveWith(
+                  (states) => BorderSide(
+                    color: states.contains(WidgetState.focused)
+                        ? focusRing
+                        : selected
+                        ? accent
+                        : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+              ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.file(
+                  File(photo.thumbnail),
+                  fit: BoxFit.cover,
+                  cacheWidth: 244,
+                  gaplessPlayback: true,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) =>
+                      const Icon(LucideIcons.imageOff, color: dust),
+                ),
+                if (selected)
+                  const Positioned(
+                    top: 4,
+                    right: 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(2),
+                        child: Icon(LucideIcons.check, color: base, size: 12),
+                      ),
                     ),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Image.file(
-                          File(photo.thumbnail),
-                          fit: BoxFit.cover,
-                          cacheWidth: 224,
-                          gaplessPlayback: true,
-                          errorBuilder: (_, _, _) =>
-                              const Icon(LucideIcons.imageOff, color: dust),
-                        ),
-                        if (photo.flag != 0 || photo.rating > 0)
-                          Positioned(
-                            left: 0,
-                            bottom: 0,
-                            child: ColoredBox(
-                              color: Colors.black54,
-                              child: Padding(
-                                padding: const EdgeInsets.all(3),
-                                child: Row(
-                                  children: [
-                                    if (photo.flag != 0)
-                                      Icon(
-                                        photo.flag == 1
-                                            ? LucideIcons.flag
-                                            : LucideIcons.x,
-                                        size: 11,
-                                        color: ink,
-                                      ),
-                                    for (int i = 0; i < photo.rating; i++)
-                                      const Icon(
-                                        Icons.star,
-                                        size: 10,
-                                        color: gold,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: panel,
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height < 700 ? 78 : 98,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final width = box.maxWidth - 92;
+          final count = widget.photos.length;
+          if (count == 0 || width < 64) return const SizedBox.shrink();
+          final extent = (width / count).clamp(92.0, 127.0);
+          final index = widget.currentIndex;
+          if (_extent != extent || _index != index || _width != width) {
+            _extent = extent;
+            _index = index;
+            _width = width;
+            _reveal();
+          }
+          return Row(
+            children: [
+              action(
+                LucideIcons.chevronLeft,
+                'Previous photo',
+                widget.previous ??
+                    (index > 0
+                        ? () => widget.onOpen(widget.photos[index - 1])
+                        : null),
+                width: 46,
+                height: 44,
+                size: 21,
+              ),
+              Expanded(
+                child: Center(
+                  child: SizedBox(
+                    width: extent * count,
+                    child: Listener(
+                      onPointerSignal: (event) {
+                        if (event is PointerScrollEvent &&
+                            _controller.hasClients &&
+                            event.scrollDelta.dy != 0) {
+                          _controller.position.pointerScroll(
+                            event.scrollDelta.dy,
+                          );
+                        }
+                      },
+                      child: ListView.builder(
+                        controller: _controller,
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        scrollDirection: Axis.horizontal,
+                        itemExtent: extent,
+                        itemCount: count,
+                        itemBuilder: _thumbnail,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
+              action(
+                LucideIcons.chevronRight,
+                'Next photo',
+                widget.next ??
+                    (index >= 0 && index < count - 1
+                        ? () => widget.onOpen(widget.photos[index + 1])
+                        : null),
+                width: 46,
+                height: 44,
+                size: 21,
+              ),
+            ],
           );
         },
       ),

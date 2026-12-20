@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
-import 'chrome.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'dialogs.dart' show StudioDialog;
+import 'theme.dart';
 import 'edits.dart';
 
 const groups = <String, Set<String>>{
@@ -32,65 +34,101 @@ Future<Transfer?> syncDialog(BuildContext context, Recipe source, int count) {
   };
   final chosen = {...active}..remove('Lens & perspective');
   var replace = false;
+  final names = groups.keys.toList();
   return showDialog<Transfer>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) {
         final keys = {for (final name in chosen) ...groups[name]!};
-        return AlertDialog(
-          title: Text(
-            'Paste settings · $count ${count == 1 ? 'photo' : 'photos'}',
-          ),
-          content: SizedBox(
-            width: 470,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Choose adjustments from the copied photo. Orientation, crop and masks always stay with each destination.',
-                    style: text,
-                  ),
-                  const SizedBox(height: 18),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 10,
-                    children: [
-                      for (final name in groups.keys)
-                        FilterChip(
-                          selected: chosen.contains(name),
-                          label: Text(name),
-                          onSelected: !replace && !active.contains(name)
-                              ? null
-                              : (on) => set(() {
-                                  if (on) {
-                                    chosen.add(name);
-                                  } else {
-                                    chosen.remove(name);
-                                  }
-                                }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Reset missing values', style: text),
-                    value: replace,
-                    onChanged: (v) => set(() {
-                      replace = v;
-                      if (!v) chosen.retainAll(active);
-                    }),
-                  ),
-                  Text(
-                    replace
-                        ? 'Replace entire selected groups, even when the copied photo uses defaults.'
-                        : 'Merge copied values only. No other settings will be reset.',
-                    style: text.copyWith(color: replace ? gold : dust),
-                  ),
-                ],
+        Widget option(String name) {
+          final selected = chosen.contains(name);
+          final enabled = replace || active.contains(name);
+          return FilterChip(
+            selected: selected,
+            showCheckmark: false,
+            avatar: Icon(
+              selected ? LucideIcons.squareCheck : LucideIcons.square,
+              size: 18,
+              color: selected ? ink : dust,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+            selectedColor: raised,
+            backgroundColor: panel,
+            side: BorderSide(color: selected ? fieldEdge : border),
+            label: SizedBox(
+              width: double.infinity,
+              child: Text(
+                name,
+                style: text.copyWith(color: enabled ? ink : dust),
               ),
             ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+            onSelected: enabled
+                ? (on) => set(() {
+                    if (on) {
+                      chosen.add(name);
+                    } else {
+                      chosen.remove(name);
+                    }
+                  })
+                : null,
+          );
+        }
+
+        return StudioDialog(
+          title: 'Paste settings · $count ${count == 1 ? 'photo' : 'photos'}',
+          icon: LucideIcons.clipboardPaste,
+          width: 720,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Choose the adjustments to paste. Each photo keeps its orientation, crop and masks.',
+                style: text,
+              ),
+              const SizedBox(height: 16),
+              LayoutBuilder(
+                builder: (ctx, box) {
+                  final scale = MediaQuery.textScalerOf(ctx).scale(15) / 15;
+                  final columns = (box.maxWidth / (212 * scale)).floor().clamp(
+                    1,
+                    3,
+                  );
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final name in names)
+                        SizedBox(
+                          width: (box.maxWidth - 8 * (columns - 1)) / columns,
+                          child: option(name),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const Divider(height: 24),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Reset missing values',
+                  style: text.copyWith(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  replace
+                      ? 'Reset any settings missing from the copied photo within each selected group.'
+                      : 'Only the copied settings change. Other adjustments stay in place.',
+                  style: small.copyWith(color: replace ? accent : dust),
+                ),
+                value: replace,
+                onChanged: (v) => set(() {
+                  replace = v;
+                  if (!v) chosen.retainAll(active);
+                }),
+              ),
+            ],
           ),
           actions: [
             TextButton(

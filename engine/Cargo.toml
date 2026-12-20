@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# Keep Cargo's build-time helpers intact. Stripping proc-macro dylibs can
+# misalign the Mach-O string table and make macOS reject serde_derive.
+# This setting does not change the shipped worker's optimization level.
+[profile.release.build-override]
+strip = "none"
+
 [dependencies]
 anyhow = "1"
 bytemuck = "1"

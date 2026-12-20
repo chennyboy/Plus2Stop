@@ -162,10 +162,12 @@ class _View extends ListBase<Photo> {
 /// SQLite database is written. Public lists and photos are read-only snapshots.
 class Catalog extends ChangeNotifier {
   factory Catalog.open(String dbPath) {
-    loader.open.overrideFor(
-      loader.OperatingSystem.windows,
-      () => DynamicLibrary.open('winsqlite3.dll'),
-    );
+    if (Platform.isWindows) {
+      loader.open.overrideFor(
+        loader.OperatingSystem.windows,
+        () => DynamicLibrary.open('winsqlite3.dll'),
+      );
+    }
     if (dbPath != ':memory:') File(dbPath).parent.createSync(recursive: true);
     final db = sqlite3.open(dbPath);
     try {
@@ -239,6 +241,29 @@ class Catalog extends ChangeNotifier {
     );
     for (final batch in _db.select('SELECT ids FROM import_batch WHERE id=1')) {
       _lastImport.addAll((jsonDecode(batch['ids']) as List).cast<int>());
+    }
+    // Original catalogs have no edit timestamps. Seed them in import order
+    // once. Subsequent edits, including batch paste and sidecar exchange,
+    // update recency in the same transaction as the recipe.
+    if (_db
+        .select(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='recent_edits'",
+        )
+        .isEmpty) {
+      _db.execute('''
+        BEGIN;
+        CREATE TABLE recent_edits (
+          sequence INTEGER PRIMARY KEY,
+          photo INTEGER UNIQUE NOT NULL REFERENCES photos(id) ON DELETE CASCADE
+        );
+        INSERT INTO recent_edits(photo) SELECT id FROM photos WHERE recipe != '{}' ORDER BY id;
+        CREATE TRIGGER track_edits AFTER UPDATE OF recipe ON photos
+        WHEN OLD.recipe != NEW.recipe BEGIN
+          DELETE FROM recent_edits WHERE photo=NEW.id;
+          INSERT INTO recent_edits(photo) SELECT NEW.id WHERE NEW.recipe != '{}';
+        END;
+        COMMIT;
+      ''');
     }
     final state = _db.select('SELECT state FROM preferences WHERE id=1');
     if (state.isNotEmpty) {
@@ -402,13 +427,22 @@ class Catalog extends ChangeNotifier {
   PhotoSort _sort = PhotoSort.imported;
   bool _descending = true, _fit = false;
   bool? _info;
-  double _tileWidth = 208;
+  double _tileWidth = 330;
 
   List<Photo>? _photos;
   _View? _visible;
   Map<String, int>? _tagCounts;
   Map<LibrarySection, int>? _counts;
   bool get isEmpty => _items.isEmpty;
+  List<Photo> get recentImports =>
+      _recent('SELECT id FROM photos ORDER BY id DESC LIMIT 24');
+  List<Photo> get recentEdits => _recent(
+    'SELECT photo AS id FROM recent_edits ORDER BY sequence DESC LIMIT 24',
+  );
+  List<Photo> _recent(String query) => [
+    for (final row in _db.select(query))
+      if (_items[row['id']] case final Photo item) item,
+  ];
   List<Photo> get photos => _photos ??= List.unmodifiable(_items.values);
   _View get _snapshot => _visible ??= _filter();
   List<Photo> get visible => _snapshot;

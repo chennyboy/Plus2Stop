@@ -35,11 +35,18 @@ class Survey extends StatefulWidget {
   final Catalog catalog;
   final List<int> ids;
   final String? worker;
+  final Widget Function(BuildContext context, Photo active)? headerBuilder;
+  final VoidCallback? onLibrary, onHelp;
+  final ValueChanged<Photo>? onExport;
   const Survey({
     super.key,
     required this.catalog,
     required this.ids,
     this.worker,
+    this.headerBuilder,
+    this.onLibrary,
+    this.onHelp,
+    this.onExport,
   });
   @override
   State<Survey> createState() => _SurveyState();
@@ -53,6 +60,9 @@ class _SurveyState extends State<Survey> {
   final views = [Viewport(), Viewport()];
   final pending = <AlignmentPoint?>[null, null];
   final indices = [0, 1];
+  // Keep the filmstrip in the original order when a rating changes the
+  // underlying filter. Do not rebuild an entire shoot on every pan event.
+  late final photos = [for (final id in widget.ids) widget.catalog.byId(id)!];
   int active = 1;
   bool linked = true;
   Photo item(int i) => widget.catalog.byId(widget.ids[indices[i]])!;
@@ -93,11 +103,23 @@ class _SurveyState extends State<Survey> {
   }
 
   void _step(int direction) {
+    if (widget.ids.length == 2) {
+      // A two-image comparison has no alternative candidate.
+      setState(() => active = 1 - active);
+      return;
+    }
     var next = indices[1];
     do {
       next = (next + direction) % widget.ids.length;
     } while (next == indices[0]);
-    if (next == indices[1]) return;
+    _select(next);
+  }
+
+  void _select(int next) {
+    if (indices.contains(next)) {
+      setState(() => active = indices.indexOf(next));
+      return;
+    }
     if (linked) {
       _moved(0);
     } else {
@@ -128,6 +150,7 @@ class _SurveyState extends State<Survey> {
       widget.catalog.cull([p.id], flag: flag!);
     }
     setState(() {
+      photos[indices[side]] = item(side);
       active = side;
     });
   }
@@ -154,17 +177,32 @@ class _SurveyState extends State<Survey> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    if (e is! KeyDownEvent || keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
     final k = e.logicalKey;
+    if (keyboard.isControlPressed || keyboard.isMetaPressed) {
+      if (keyboard.isShiftPressed &&
+          k == LogicalKeyboardKey.keyE &&
+          widget.onExport != null) {
+        widget.onExport!(item(active));
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     final n = int.tryParse(k.keyLabel);
-    if (k == LogicalKeyboardKey.arrowLeft) {
+    if (k == LogicalKeyboardKey.keyG && widget.onLibrary != null) {
+      Navigator.pop(context);
+      widget.onLibrary!();
+    } else if (widget.onHelp != null &&
+        (e.character == '?' ||
+            keyboard.isShiftPressed && k == LogicalKeyboardKey.slash)) {
+      widget.onHelp!();
+    } else if (k == LogicalKeyboardKey.arrowLeft) {
       _step(-1);
     } else if (k == LogicalKeyboardKey.arrowRight) {
       _step(1);
-    } else if (k == LogicalKeyboardKey.tab) {
-      setState(() {
-        active = 1 - active;
-      });
     } else if (k == LogicalKeyboardKey.keyS) {
       _promote();
     } else if (k == LogicalKeyboardKey.keyL) {
@@ -194,24 +232,43 @@ class _SurveyState extends State<Survey> {
     return KeyEventResult.handled;
   }
 
-  Widget _button(
-    String tip,
-    IconData icon,
-    VoidCallback? click, {
-    bool on = false,
-  }) => action(icon, tip, click, active: on, size: 17);
   Widget _canvas(int i) {
     final p = images[i], v = views[i];
     if (p.error != null) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Text(p.error!, style: small),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(LucideIcons.imageOff, size: 28, color: dust),
+              const SizedBox(height: 12),
+              Text(
+                'Preview unavailable',
+                style: text.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(p.error!, textAlign: TextAlign.center, style: small),
+              if (item(i).digest != null) ...[
+                const SizedBox(height: 12),
+                action(LucideIcons.refreshCw, 'Reload this photo', () {
+                  p.clear();
+                  _load(i);
+                  _refresh();
+                }, label: 'Try again'),
+              ],
+            ],
+          ),
         ),
       );
     }
     if (p.image == null) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+      return const Center(
+        child: SizedBox.square(
+          dimension: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
     }
     return LayoutBuilder(
       builder: (context, c) {
@@ -256,17 +313,41 @@ class _SurveyState extends State<Survey> {
               frame: frame,
               detail: p.detail,
             ),
+            if (active == i)
+              Positioned.fromRect(
+                rect: frame.inflate(4).intersect(Offset.zero & size),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: accent, width: 2),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              ),
             if (v.zoom > 1 || p.inspectionError != null)
               Positioned(
                 bottom: 14,
                 left: 16,
+                right: 16,
                 child: IgnorePointer(
-                  child: Container(
-                    color: Colors.black87,
-                    padding: const EdgeInsets.all(6),
-                    child: Text(
-                      p.inspectionError ?? '${v.percent.round()}%$status',
-                      style: text,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black87,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        p.inspectionError ?? '${v.percent.round()}%$status',
+                        style: small.copyWith(color: ink),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ),
@@ -277,184 +358,337 @@ class _SurveyState extends State<Survey> {
     );
   }
 
-  Widget _pane(int i) {
+  Widget _heading(int i, bool compact) {
     final p = item(i);
     final m = p.metadata;
-    final settings = [
+    final current = active == i;
+    final name = i == 0 ? 'Reference' : 'Candidate';
+    final details = [
       if (m['camera'] != null) m['camera'],
       if (m['aperture'] != null) 'ƒ/${m['aperture']}',
       if (m['shutter'] != null) '${m['shutter']} s',
       if (m['iso'] != null) 'ISO ${m['iso']}',
-    ].join('     ·     ');
-    return Expanded(
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => setState(() {
-          active = i;
-        }),
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: active == i ? gold : border),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Row(
+    ].join('   ·   ');
+    final filename = Text(
+      p.name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: text.copyWith(color: dust),
+    );
+    final large = MediaQuery.textScalerOf(context).scale(15) > 20;
+    final label = [
+      'Select $name',
+      p.name,
+      '${indices[i] + 1} of ${photos.length}',
+      if (details.isNotEmpty) details,
+      '${p.rating} stars',
+      if (p.flag != 0) p.flag == 1 ? 'Picked' : 'Rejected',
+    ].join(', ');
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 8 : 20,
+        compact ? 4 : 18,
+        compact ? 8 : 20,
+        0,
+      ),
+      child: Tooltip(
+        message: [p.path, if (details.isNotEmpty) details].join('\n'),
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: label,
+          selected: current,
+          button: true,
+          child: TextButton(
+            onPressed: () => setState(() => active = i),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 48),
+            ),
+            child: ExcludeSemantics(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      i == 0 ? 'REFERENCE' : 'CANDIDATE',
-                      style: small.copyWith(
-                        fontSize: 10,
-                        letterSpacing: 1.4,
-                        color: active == i ? gold : dust,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          flex: large ? 1 : 0,
+                          child: Text(
+                            name,
+                            style: text.copyWith(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (!large) ...[
+                          SizedBox(width: compact ? 10 : 22),
+                          Expanded(child: filename),
+                        ] else
+                          const SizedBox(width: 8),
+                        if (current) ...[
+                          const SizedBox(width: 8),
+                          const Icon(
+                            LucideIcons.circleCheck,
+                            size: 19,
+                            color: accent,
+                          ),
+                          if (!large || !compact) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              'Active',
+                              style: text.copyWith(fontWeight: FontWeight.w500),
+                            ),
+                          ],
+                        ],
+                      ],
                     ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Text(
-                        p.name,
-                        style: text,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    gap,
-                    Text(
-                      '${indices[i] + 1} / ${widget.ids.length}',
-                      style: small,
-                    ),
+                    if (large) filename,
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 5, 16, 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    settings,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: small,
-                  ),
-                ),
-              ),
-              Expanded(child: ClipRect(child: _canvas(i))),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
-                child: Row(
-                  children: [
-                    _button(
-                      'Pick   P',
-                      LucideIcons.flag,
-                      () => _rate(i, flag: p.flag == 1 ? 0 : 1),
-                      on: p.flag == 1,
-                    ),
-                    _button(
-                      'Reject   X',
-                      LucideIcons.ban,
-                      () => _rate(i, flag: p.flag == -1 ? 0 : -1),
-                      on: p.flag == -1,
-                    ),
-                    rule,
-                    for (int j = 1; j <= 5; j++)
-                      _button(
-                        'Rate $j',
-                        p.rating >= j
-                            ? Icons.star_rounded
-                            : Icons.star_outline_rounded,
-                        () => _rate(i, stars: p.rating == j ? 0 : j),
-                        on: p.rating >= j,
-                      ),
-                    const Spacer(),
-                    if (MediaQuery.sizeOf(context).width < 900)
-                      _button(
-                        'Develop',
-                        LucideIcons.slidersHorizontal,
-                        () => Navigator.pop(context, p.id),
-                      )
-                    else
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, p.id),
-                        child: const Text('Develop'),
-                      ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: base,
-    child: Focus(
-      autofocus: true,
-      onKeyEvent: _key,
+  Widget _zoom(int i) {
+    final view = views[i];
+    return PopupMenuButton<bool>(
+      tooltip: 'Zoom ${item(i).name}',
+      initialValue: view.zoom == 1,
+      onSelected: (fit) {
+        setState(() => active = i);
+        if (fit) {
+          view.fit();
+        } else {
+          view.setZoom(view.actual);
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: true, child: Text('Fit     F')),
+        PopupMenuItem(value: false, child: Text('100%     Z')),
+      ],
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Column(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                gap,
-                const Icon(LucideIcons.columns2, color: gold, size: 17),
-                gap,
-                const Text('Compare photos', style: text),
-                const Spacer(),
-                _button(
-                  'Previous candidate   ←',
-                  LucideIcons.chevronLeft,
-                  widget.ids.length > 2 ? () => _step(-1) : null,
-                ),
-                _button(
-                  'Next candidate   →',
-                  LucideIcons.chevronRight,
-                  widget.ids.length > 2 ? () => _step(1) : null,
-                ),
-                rule,
-                TextButton.icon(
-                  onPressed: _promote,
-                  icon: const Icon(LucideIcons.arrowLeftRight, size: 15),
-                  label: const Text('Swap'),
-                ),
-                _button(
-                  'Link zoom and pan   L',
-                  linked ? LucideIcons.link : LucideIcons.unlink,
-                  _toggle,
-                  on: linked,
-                ),
-                TextButton(
-                  onPressed: () => views[active].fit(),
-                  child: const Text('Fit'),
-                ),
-                TextButton(
-                  onPressed: () => views[active].setZoom(views[active].actual),
-                  child: const Text('100%'),
-                ),
-                rule,
-                _button(
-                  'Close   Esc',
-                  LucideIcons.x,
-                  () => Navigator.pop(context),
-                ),
-              ],
+            Text(
+              view.zoom == 1 ? 'Fit' : '${view.percent.round()}%',
+              style: text,
             ),
-            const SizedBox(height: 8),
-            Expanded(child: Row(children: [_pane(0), gap, _pane(1)])),
-            const Padding(
-              padding: EdgeInsets.only(top: 12, bottom: 4),
-              child: Text(
-                'Tab   Switch side         ← →   Browse candidates         S   Swap         L   Link         Z   Actual pixels         0–5   Rate         P / X / U   Flag         D   Develop',
-                style: small,
-              ),
-            ),
+            const SizedBox(width: 4),
+            const Icon(LucideIcons.chevronDown, size: 16),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _controls(int i, bool compact) {
+    final p = item(i);
+    final rating = RatingBar(
+      photo: p,
+      rate: (value) => _rate(i, stars: value),
+      flag: (value) => _rate(i, flag: value),
+    );
+    final edit = Tooltip(
+      message: 'Open ${p.name} in Develop   D',
+      child: OutlinedButton.icon(
+        onPressed: () => Navigator.pop(context, p.id),
+        icon: const Icon(LucideIcons.slidersHorizontal, size: 18),
+        label: const Text('Edit'),
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 10 : 22,
+        0,
+        compact ? 10 : 28,
+        compact ? 6 : 30,
+      ),
+      child: compact
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(child: rating),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [_zoom(i), edit],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _zoom(i),
+                  ),
+                ),
+                rating,
+                Expanded(
+                  child: Align(alignment: Alignment.centerRight, child: edit),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _pane(int i, bool compact) {
+    return Expanded(
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) {
+          if (active != i) setState(() => active = i);
+        },
+        child: Column(
+          children: [
+            _heading(i, compact),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 6),
+                child: ClipRect(child: _canvas(i)),
+              ),
+            ),
+            _controls(i, compact),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _toolbar(double width, double scale) {
+    final compact = width < 780 * scale;
+    final buttonStyle = OutlinedButton.styleFrom(
+      backgroundColor: linked ? ink : null,
+      foregroundColor: linked ? canvasMatte : ink,
+      iconColor: linked ? canvasMatte : ink,
+    );
+    return Container(
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: EdgeInsets.symmetric(
+        horizontal: width < 1000 ? 16 : 28,
+        vertical: 6,
+      ),
+      color: const Color(0xff18181a),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Compare photos',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (compact) ...[
+            action(
+              linked ? LucideIcons.link2 : LucideIcons.unlink,
+              'Link zoom and pan   L',
+              _toggle,
+              active: linked,
+            ),
+            gap,
+            action(
+              LucideIcons.arrowLeftRight,
+              'Swap reference and candidate   S',
+              _promote,
+            ),
+          ] else ...[
+            Tooltip(
+              message: 'Link zoom and pan   L',
+              child: Semantics(
+                toggled: linked,
+                child: OutlinedButton.icon(
+                  style: buttonStyle,
+                  onPressed: _toggle,
+                  icon: Icon(
+                    linked ? LucideIcons.link2 : LucideIcons.unlink,
+                    size: 19,
+                  ),
+                  label: Text(linked ? 'Linked zoom' : 'Link zoom'),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Tooltip(
+              message: 'Swap reference and candidate   S',
+              child: OutlinedButton.icon(
+                onPressed: _promote,
+                icon: const Icon(LucideIcons.arrowLeftRight, size: 19),
+                label: const Text('Swap sides'),
+              ),
+            ),
+          ],
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Tooltip(
+                message: 'Close comparison   Esc',
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(LucideIcons.check, size: 18),
+                  label: const Text('Done'),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
+    return Dialog.fullscreen(
+      backgroundColor: canvasMatte,
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: _key,
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final compact = bounds.maxWidth < 1160 || scale > 1.35;
+            return Column(
+              children: [
+                if (widget.headerBuilder != null)
+                  widget.headerBuilder!(context, item(active)),
+                _toolbar(bounds.maxWidth, scale),
+                Expanded(
+                  child: Row(
+                    children: [
+                      _pane(0, compact),
+                      const VerticalDivider(
+                        width: 1,
+                        thickness: 1,
+                        color: border,
+                      ),
+                      _pane(1, compact),
+                    ],
+                  ),
+                ),
+                Filmstrip(
+                  currentIndex: indices[active],
+                  photos: photos,
+                  onOpen: (p) => _select(widget.ids.indexOf(p.id)),
+                  previous: () => _step(-1),
+                  next: () => _step(1),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

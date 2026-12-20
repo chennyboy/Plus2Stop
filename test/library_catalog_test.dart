@@ -5,6 +5,32 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
+  test('Home recents persist across filters, edits, resets and removal', () {
+    final tmp = Directory.systemTemp.createTempSync('plus2stop-recents-');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final file = '${tmp.path}/library.sqlite';
+    final c = Catalog.open(file);
+    final ids = [
+      for (int i = 0; i < 28; i++) c.add('${tmp.path}/$i.jpg', '', {}).id,
+    ];
+    c.filter(query: 'no matches');
+    expect(c.visible, isEmpty);
+    expect(c.recentImports.map((p) => p.id), ids.reversed.take(24));
+    c.saveRecipe(ids[3], {'exposure': 1});
+    c.saveRecipe(ids[2], {'exposure': 2});
+    c.saveRecipe(ids[3], {'exposure': 3});
+    c.rate(ids[2], 4);
+    expect(c.recentEdits.map((p) => p.id), [ids[3], ids[2]]);
+    c.dispose();
+    final reopened = Catalog.open(file);
+    addTearDown(reopened.dispose);
+    expect(reopened.recentEdits.first.id, ids[3]);
+    reopened.saveRecipe(ids[3], {});
+    expect(reopened.recentEdits.single.id, ids[2]);
+    reopened.removeFromCatalog([ids[2]]);
+    expect(reopened.recentEdits, isEmpty);
+  });
+
   late Directory dir;
   late Catalog c;
   late String db;

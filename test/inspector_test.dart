@@ -12,12 +12,25 @@ class _Host {
   final changes = <bool>[];
   bool reset = false;
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    Size viewport = const Size(280, 1100),
+    double textScale = 1,
+    VoidCallback? onDone,
+    VoidCallback? onCancelCrop,
+  }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(280, 1100);
+    tester.view.physicalSize = viewport;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        key: UniqueKey(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
         home: StatefulBuilder(
           builder: (context, setState) => Inspector(
             recipe: recipe,
@@ -31,6 +44,8 @@ class _Host {
             }),
             onSelectMask: (i) => setState(() => selected = i),
             onReset: () => setState(() => reset = true),
+            onDone: onDone,
+            onCancelCrop: onCancelCrop,
           ),
         ),
       ),
@@ -193,15 +208,19 @@ void main() {
         },
       );
       await host.mount(tester);
-      await tester.tap(find.text('1:1'));
-      await tester.pumpAndSettle();
+      Future<void> chooseRatio(String ratio) async {
+        await tester.tap(find.byTooltip('Choose aspect ratio'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(ratio).last);
+        await tester.pumpAndSettle();
+      }
+
+      await chooseRatio('1:1');
       expect(host.recipe['crop'][0], closeTo(1 / 6, .0001));
       expect(find.text('4000 × 4000 px'), findsOneWidget);
-      await tester.tap(find.text('16:9'));
-      await tester.pumpAndSettle();
+      await chooseRatio('16:9');
       expect(find.text('6000 × 3375 px'), findsOneWidget);
-      await tester.tap(find.text('1:1'));
-      await tester.pumpAndSettle();
+      await chooseRatio('1:1');
       expect(find.text('4000 × 4000 px'), findsOneWidget);
       await _enter(tester, 0, '2.35');
       await _enter(tester, 2, '22');
@@ -221,6 +240,8 @@ void main() {
       expect(host.recipe['flip'], 1);
       expect(host.recipe['angle'], -2.35);
       expect(host.recipe['horizontal'], 22);
+      await tester.tap(find.text('Crop boundaries'));
+      await tester.pumpAndSettle();
       await _enter(tester, 6, '100');
       expect(host.recipe['crop'][1], lessThan(host.recipe['crop'][3]));
     },
@@ -263,4 +284,85 @@ void main() {
     expect(host.selected, -1);
     expect(host.recipe['masks'], isEmpty);
   });
+  testWidgets('curve can be edited with keyboard only', (tester) async {
+    final host = _Host('edit');
+    await host.mount(tester);
+    await tester.tap(find.text('Tone curve'));
+    await tester.pumpAndSettle();
+    final graph = find.byKey(const ValueKey('Tone curve graph'));
+    Focus.of(tester.element(graph)).requestFocus();
+    await tester.pumpAndSettle();
+
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await press(LogicalKeyboardKey.enter);
+    expect(host.recipe['curve'][1], [.5, .5]);
+    await press(LogicalKeyboardKey.arrowUp);
+    await press(LogicalKeyboardKey.arrowRight);
+    expect(host.recipe['curve'][1], [.5 + 1 / 255, .5 + 1 / 255]);
+    await press(LogicalKeyboardKey.pageDown);
+    await press(LogicalKeyboardKey.delete);
+    expect(host.recipe['curve'], hasLength(3));
+    await press(LogicalKeyboardKey.pageUp);
+    await press(LogicalKeyboardKey.backspace);
+    expect(host.recipe['curve'], [
+      [0, 0],
+      [1, 1],
+    ]);
+  });
+
+  testWidgets(
+    'compact inspector reflows and keeps the primary action reachable',
+    (tester) async {
+      const compact = Size(340, 542);
+      for (final scale in [1.25, 2.0]) {
+        final host = _Host('edit');
+        await host.mount(tester, viewport: compact, textScale: scale);
+        expect(find.text('Histogram'), findsOneWidget);
+        expect(find.text('Waiting for preview'), findsNothing);
+        await tester.tap(find.text('Histogram'));
+        await tester.pumpAndSettle();
+        expect(find.text('Waiting for preview'), findsOneWidget);
+        await _enter(tester, 0, '0.75');
+        expect(host.recipe['exposure'], .75);
+        expect(tester.takeException(), isNull);
+
+        for (final tool in ['crop', 'mask']) {
+          var done = false;
+          final editor = _Host(
+            tool,
+            recipe: const {
+              'masks': [
+                {'type': 'linear'},
+              ],
+            },
+            selected: 0,
+          );
+          await editor.mount(
+            tester,
+            viewport: compact,
+            textScale: scale,
+            onDone: () => done = true,
+            onCancelCrop: () {},
+          );
+          if (tool == 'mask') {
+            await _enter(tester, 0, '42.7');
+            expect(editor.recipe['masks'][0]['x'], closeTo(.427, .0001));
+          }
+          await tester.drag(
+            find.byType(SingleChildScrollView),
+            const Offset(0, -700),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Done'));
+          await tester.pumpAndSettle();
+          expect(done, isTrue);
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
 }

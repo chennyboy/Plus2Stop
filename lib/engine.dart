@@ -70,14 +70,12 @@ class EngineStream {
 }
 
 class ImageWorker {
+  static String get binaryName =>
+      Platform.isWindows ? 'plus2stop_engine.exe' : 'plus2stop_engine';
   final String executable;
   ImageWorker({String? path, this.idleTimeout})
     : executable =
-          path ??
-          p.join(
-            p.dirname(Platform.resolvedExecutable),
-            'plus2stop_engine.exe',
-          );
+          path ?? p.join(p.dirname(Platform.resolvedExecutable), binaryName);
   // The last window owns the process, including workers in modal comparison
   // routes. Track launches as well as live children: Process.start may return
   // after dispose, and kill() is not an exit acknowledgement on Windows.

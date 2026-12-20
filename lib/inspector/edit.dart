@@ -48,16 +48,14 @@ const _gradients = {
 
 _Group _adjustments(
   String title,
-  IconData icon,
   Map<String, String> labels,
   _Recipe recipe,
   _Change change, {
   bool expanded = true,
 }) {
-  final edited = labels.keys.any((k) => _number(recipe[k]) != 0);
+  final edited = labels.keys.where((k) => _number(recipe[k]) != 0).length;
   return _Group(
     title,
-    icon,
     [
       for (final entry in labels.entries)
         _Adjustment(
@@ -75,14 +73,16 @@ _Group _adjustments(
         ),
     ],
     expanded: expanded,
-    reset: edited
+    changed: edited,
+    reset: edited > 0
         ? () => change({for (final k in labels.keys) k: 0}, true)
         : null,
   );
 }
 
 class _Edit extends StatelessWidget {
-  const _Edit(this.recipe, this.change, this.onReset, this.raw);
+  const _Edit(this.recipe, this.change, this.onReset, this.raw, this.histogram);
+  final List<List<int>> histogram;
   final bool raw;
   final _Recipe recipe;
   final _Change change;
@@ -90,43 +90,35 @@ class _Edit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final identity = _curveChannels.keys.every(
-      (c) => _readCurve(recipe[c]).every((p) => p.dx == p.dy),
-    );
+    final curves = _curveChannels.keys
+        .where((c) => _readCurve(recipe[c]).any((p) => p.dx != p.dy))
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _adjustments('Light', LucideIcons.sun, _tone, recipe, change),
-        _adjustments('Color', LucideIcons.palette, _color, recipe, change),
+        _Histogram(histogram, onReset),
+        _adjustments('Light', _tone, recipe, change),
         _Group(
           'Tone curve',
-          LucideIcons.chartSpline,
           [_ChannelEditor(recipe, change)],
           expanded: false,
-          reset: identity
+          changed: curves,
+          reset: curves == 0
               ? null
               : () => change({
                   for (final c in _curveChannels.keys) c: _identity,
                 }, true),
         ),
+        _adjustments('Color', _color, recipe, change),
         _Mixer(recipe, change),
         _adjustments(
           'Detail & effects',
-          LucideIcons.focus,
           {..._details, if (raw) 'rolloff': 'RAW hue'},
           recipe,
           change,
           expanded: false,
         ),
-        const Divider(color: _line, height: 1),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: _Button(
-            'Reset all edits',
-            onReset,
-            icon: LucideIcons.rotateCcw,
-          ),
-        ),
+        const SizedBox(height: 16),
       ],
     );
   }
@@ -165,50 +157,77 @@ class _MixerState extends State<_Mixer> {
         (i) => raw is List && i < raw.length ? _number(raw[i]) : 0.0,
       );
     }
-    final edited = values.values.any((v) => v.any((n) => n != 0));
+    final edited = {
+      for (int i = 0; i < _bands.length; i++)
+        if (values.values.any((v) => v[i] != 0)) i,
+    };
     final colors = _bands.values.toList();
     final base = colors[_band];
     return _Group(
       'Color mixer',
-      LucideIcons.blend,
       [
-        Row(
-          children: [
-            for (int i = 0; i < colors.length; i++)
-              Expanded(
-                child: Tooltip(
-                  message: _bands.keys.elementAt(i),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    onTap: () => setState(() => _band = i),
-                    child: SizedBox(
-                      height: 36,
-                      child: Center(
-                        child: Container(
-                          width: 23,
-                          height: 23,
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: _band == i ? _text : Colors.transparent,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors[i],
-                              shape: BoxShape.circle,
-                            ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('${_bands.keys.elementAt(_band)} range', style: _caption),
+        ),
+        for (final first in [0, 4])
+          Row(
+            children: [
+              for (int i = first; i < first + 4; i++)
+                Expanded(
+                  child: Tooltip(
+                    message: _bands.keys.elementAt(i),
+                    child: Semantics(
+                      button: true,
+                      selected: _band == i,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => setState(() => _band = i),
+                        child: SizedBox(
+                          height: 40,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 23,
+                                height: 23,
+                                padding: const EdgeInsets.all(2.5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: _band == i
+                                        ? _text
+                                        : Colors.transparent,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: colors[i],
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                              if (edited.contains(i))
+                                const Positioned(
+                                  bottom: 1,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: _accent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: SizedBox.square(dimension: 3),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
         const SizedBox(height: 6),
         for (final entry in _channels.entries)
           _Adjustment(
@@ -226,7 +245,8 @@ class _MixerState extends State<_Mixer> {
           ),
       ],
       expanded: false,
-      reset: edited
+      changed: edited.length,
+      reset: edited.isNotEmpty
           ? () => widget.change({
               for (final key in _channels.keys)
                 key: List.unmodifiable(List.filled(8, 0)),

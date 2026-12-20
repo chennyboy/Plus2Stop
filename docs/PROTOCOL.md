@@ -1,6 +1,6 @@
 # Engine contract v1
 
-The Flutter [client](../lib/engine.dart) starts `plus2stop_engine.exe` as a local child process. There is no listener or remote API. Interactive preview, thumbnails and exports can use separate workers. Keep the worker alive between requests to reuse caches. Close stdin for orderly shutdown and drain stderr independently.
+The Flutter [client](../lib/engine.dart) starts `plus2stop_engine` on macOS or `plus2stop_engine.exe` on Windows as a local child process. There is no listener or remote API. Interactive preview, thumbnails and exports can use separate workers. Keep the worker alive between requests to reuse caches. Close stdin for orderly shutdown and drain stderr independently.
 
 ## Framing
 

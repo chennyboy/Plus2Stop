@@ -12,7 +12,7 @@ import 'package:path/path.dart' as p;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final exe = p.absolute('engine', 'target', 'release', 'plus2stop_engine.exe');
+  final exe = p.absolute('engine', 'target', 'release', ImageWorker.binaryName);
   test(
     'shutdown joins active, starting and queued native workers',
     () async {

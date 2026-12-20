@@ -140,6 +140,7 @@ class _PhotoCanvasState extends State<PhotoCanvas> {
   Rect _initial = Rect.zero;
   Recipe? _drag;
   bool _split = false, _nearSplit = false;
+  double _trackpadScale = 1;
   Recipe? get mask {
     final masks = widget.recipe['masks'] as List?;
     return widget.tool == 'mask' &&
@@ -322,6 +323,21 @@ class _PhotoCanvasState extends State<PhotoCanvas> {
                   view.zoom * math.exp(-e.scrollDelta.dy * .0019),
                   e.localPosition - size.center(Offset.zero),
                 );
+              }
+            },
+            // A trackpad gesture reports scale since the beginning of the
+            // gesture. Apply only the incremental change about the pointer.
+            onPointerPanZoomStart: (_) => _trackpadScale = 1,
+            onPointerPanZoomUpdate: (e) {
+              if (e.scale > 0 && e.scale != _trackpadScale) {
+                view.setZoom(
+                  view.zoom * e.scale / _trackpadScale,
+                  e.localPosition - size.center(Offset.zero),
+                );
+                _trackpadScale = e.scale;
+              }
+              if (view.zoom > 1 && e.panDelta != Offset.zero) {
+                view.move(e.panDelta, frame.size, size);
               }
             },
             onPointerDown: (e) {

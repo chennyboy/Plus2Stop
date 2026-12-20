@@ -21,7 +21,9 @@ class Vault {
   static String defaultHome(Map<String, String> env) {
     final custom = env['PLUS2STOP_HOME'] ?? env['LUMAFORGE_HOME'];
     if (custom != null) return custom;
-    final local = env['LOCALAPPDATA']!;
+    final local =
+        env['LOCALAPPDATA'] ??
+        p.join(env['HOME']!, 'Library', 'Application Support');
     final current = p.join(local, 'Plus2Stop');
     final legacy = p.join(local, 'LumaForge');
     return !Directory(current).existsSync() && Directory(legacy).existsSync()

@@ -217,4 +217,81 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'rail requests reveal the right group and Edit differs from Open',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      for (var i = 1; i <= 9; i++) {
+        c.add('image$i.jpg', 'missing.jpg', {});
+      }
+      for (var i = 0; i < 36; i++) {
+        c.createAlbum('Album $i');
+      }
+      c.select(8);
+      c.tagMany([8], 'coast');
+      Future<void> show(
+        LibraryPanel panel,
+        int request, {
+        double width = 880,
+        double scale = 1,
+      }) async {
+        t.view.physicalSize = Size(width, 542);
+        await t.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData.fromView(
+                t.view,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: LibraryView(
+                  catalog: c,
+                  panel: panel,
+                  panelRequest: request,
+                  onOpen: () => calls.add('open'),
+                  onEdit: () => calls.add('edit'),
+                  onCompare: () => calls.add('compare'),
+                  onImport: () {},
+                  onExport: () {},
+                  onCopy: () {},
+                  onPaste: () {},
+                  canPaste: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
+
+      await show(LibraryPanel.photos, 0, width: 1380);
+      expect(
+        t.getTopLeft(find.byKey(const ValueKey(9))).dy,
+        t.getCenter(find.text('All photos').first).dy - 22,
+      );
+      await key(t, LogicalKeyboardKey.enter);
+      await tap(t, find.text('Edit'));
+      expect(calls, ['open', 'edit']);
+      await show(LibraryPanel.albums, 1);
+      expect(find.text('Album 0').hitTestable(), findsOneWidget);
+      await tap(t, find.byTooltip('Hide collections'));
+      expect(find.text('Albums'), findsNothing);
+      await show(LibraryPanel.albums, 2);
+      expect(find.text('Album 0').hitTestable(), findsOneWidget);
+      await show(LibraryPanel.tags, 3, scale: 1.25);
+      expect(find.text('coast').hitTestable(), findsOneWidget);
+      await tap(t, find.byTooltip('Show photo info'));
+      expect(find.text('Photo info'), findsOneWidget);
+      await show(LibraryPanel.tags, 4, scale: 2);
+      expect(find.text('coast').hitTestable(), findsOneWidget);
+      await tap(t, find.text('coast'));
+      expect(c.visible.single.id, 8);
+      await show(LibraryPanel.photos, 5, scale: 2);
+      await tap(t, find.text('All photos').first);
+      expect(c.visible.length, 9);
+    },
+  );
 }
