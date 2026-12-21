@@ -94,7 +94,7 @@ Future<void> deliveries(
                     Text(
                       'No exports yet',
                       style: text.copyWith(
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -223,7 +223,7 @@ class _QueueRow extends StatelessWidget {
           message: job.path,
           child: Text(
             name,
-            style: text.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+            style: text.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),

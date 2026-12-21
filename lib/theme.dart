@@ -14,8 +14,8 @@ const accent = Color(0xfff9b955);
 const selectedSurface = Color(0xff3c3932);
 const focusRing = Color(0xffa5d4ff);
 const fieldEdge = Color(0xff818185);
-const text = TextStyle(fontSize: 15, color: ink);
-const small = TextStyle(fontSize: 14, color: dust);
+const text = TextStyle(fontSize: 13, color: ink);
+const small = TextStyle(fontSize: 12, color: dust);
 const line = BorderSide(color: border);
 const gap = SizedBox(width: 8);
 const rule = VerticalDivider(
@@ -61,7 +61,7 @@ ThemeData darkTheme() {
   const buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
   );
-  const label = TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
+  const label = TextStyle(fontSize: 13, fontWeight: FontWeight.w600);
   const field = OutlineInputBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
     borderSide: BorderSide(color: fieldEdge),
@@ -75,6 +75,17 @@ ThemeData darkTheme() {
     colorScheme: scheme,
     scaffoldBackgroundColor: base,
     fontFamily: Platform.isWindows ? 'Segoe UI' : null,
+    // Keep stock Material fields and menus aligned with the desktop labels.
+    // The platform text scaler remains in control of accessibility sizing.
+    textTheme: const TextTheme(
+      bodyLarge: TextStyle(fontSize: 14),
+      bodyMedium: TextStyle(fontSize: 13),
+      bodySmall: TextStyle(fontSize: 12),
+      titleMedium: TextStyle(fontSize: 14),
+      titleSmall: TextStyle(fontSize: 13),
+      labelLarge: TextStyle(fontSize: 13),
+      labelMedium: TextStyle(fontSize: 12),
+    ),
     splashFactory: NoSplash.splashFactory,
     dividerColor: border,
     focusColor: focusRing.withValues(alpha: .27),
@@ -119,7 +130,7 @@ ThemeData darkTheme() {
     dialogTheme: DialogThemeData(
       backgroundColor: panel,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: text.copyWith(fontSize: 21, fontWeight: FontWeight.w600),
+      titleTextStyle: text.copyWith(fontSize: 18, fontWeight: FontWeight.w600),
       contentTextStyle: text.copyWith(height: 1.45, color: dust),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
@@ -181,7 +192,7 @@ class DialogHeading extends StatelessWidget {
       Expanded(
         child: Text(
           label,
-          style: text.copyWith(fontSize: 21, fontWeight: FontWeight.w600),
+          style: text.copyWith(fontSize: 18, fontWeight: FontWeight.w600),
         ),
       ),
     ],

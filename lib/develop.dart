@@ -412,7 +412,7 @@ extension _Darkroom on _StudioState {
                   child: Text(
                     drawer == 'Info' ? 'Photo info' : drawer,
                     style: text.copyWith(
-                      fontSize: 20,
+                      fontSize: 17,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -641,7 +641,7 @@ extension _Darkroom on _StudioState {
                 child: Text(
                   title,
                   style: text.copyWith(
-                    fontSize: 19,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

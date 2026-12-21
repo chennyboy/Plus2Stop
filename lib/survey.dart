@@ -420,7 +420,7 @@ class _SurveyState extends State<Survey> {
                           child: Text(
                             name,
                             style: text.copyWith(
-                              fontSize: 18,
+                              fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
                             maxLines: 1,
@@ -588,7 +588,7 @@ class _SurveyState extends State<Survey> {
               'Compare photos',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: text.copyWith(fontSize: 20, fontWeight: FontWeight.w600),
+              style: text.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
             ),
           ),
           if (compact) ...[

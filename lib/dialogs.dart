@@ -111,7 +111,7 @@ Future<void> shortcuts(BuildContext context) {
     children: [
       Text(
         title,
-        style: text.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+        style: text.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
       ),
       const SizedBox(height: 8),
       for (final entry in groups[title]!.entries)
@@ -246,7 +246,7 @@ class StudioDialog extends StatelessWidget {
                       child: Text(
                         title,
                         style: text.copyWith(
-                          fontSize: 22,
+                          fontSize: 19,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -312,7 +312,7 @@ Future<bool?> pickImport(BuildContext context) => showDialog(
         children: [
           Text(
             'Your originals stay in place. Edits are saved separately.',
-            style: text.copyWith(fontSize: 16, color: dust),
+            style: text.copyWith(fontSize: 14, color: dust),
           ),
           const SizedBox(height: 25),
           for (final folder in [false, true]) ...[
@@ -347,7 +347,7 @@ Future<bool?> pickImport(BuildContext context) => showDialog(
                         Text(
                           folder ? 'Import a folder' : 'Choose photos',
                           style: text.copyWith(
-                            fontSize: 17,
+                            fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -553,7 +553,7 @@ class _ExportDialogState extends State<ExportDialog> {
             file,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: text.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+            style: text.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(height: 10),

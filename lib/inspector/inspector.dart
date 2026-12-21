@@ -21,13 +21,13 @@ const _accent = studio.accent;
 const _well = studio.base;
 const _focusRing = studio.focusRing;
 const _heading = TextStyle(
-  fontSize: 17,
+  fontSize: 15,
   color: _text,
   fontWeight: FontWeight.w500,
 );
-const _caption = TextStyle(fontSize: 15, color: _muted, height: 1.4);
+const _caption = TextStyle(fontSize: 13, color: _muted, height: 1.4);
 const _digits = TextStyle(
-  fontSize: 15,
+  fontSize: 13,
   fontFeatures: [FontFeature.tabularFigures()],
 );
 const _inset = EdgeInsets.symmetric(horizontal: 24);
@@ -97,7 +97,7 @@ class _InspectorState extends State<Inspector> {
     return Material(
       color: _panel,
       textStyle: const TextStyle(
-        fontSize: 15,
+        fontSize: 13,
         color: _text,
         fontWeight: FontWeight.normal,
       ),
@@ -168,7 +168,7 @@ class _Heading extends StatelessWidget {
         label,
         style: const TextStyle(
           color: _text,
-          fontSize: 21,
+          fontSize: 18,
           fontWeight: FontWeight.bold,
         ),
       ),
@@ -244,7 +244,7 @@ class _Button extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             textStyle: const TextStyle(
-              fontSize: 15,
+              fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
           ).copyWith(

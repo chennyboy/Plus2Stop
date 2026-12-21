@@ -51,7 +51,7 @@ extension _Panels on _LibraryViewState {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _text(
-                            16,
+                            14,
                             color,
                             selected ? FontWeight.w600 : FontWeight.w400,
                           ),
@@ -60,7 +60,7 @@ extension _Panels on _LibraryViewState {
                     ),
                     ?menu,
                     const SizedBox(width: 5),
-                    Text('$count', style: _text(15, color, FontWeight.w500)),
+                    Text('$count', style: _text(13, color, FontWeight.w500)),
                   ],
                 ),
               ),
@@ -81,7 +81,7 @@ extension _Panels on _LibraryViewState {
           child: Row(
             children: [
               Expanded(
-                child: Text(title, style: _text(16, _ink, FontWeight.w600)),
+                child: Text(title, style: _text(14, _ink, FontWeight.w600)),
               ),
               ?action,
             ],
@@ -116,7 +116,7 @@ extension _Panels on _LibraryViewState {
                 Expanded(
                   child: Text(
                     'Library',
-                    style: _text(19, _ink, FontWeight.bold),
+                    style: _text(16, _ink, FontWeight.bold),
                   ),
                 ),
                 _button(
@@ -290,7 +290,7 @@ extension _Panels on _LibraryViewState {
                       if (tags.isEmpty) {
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(12, 5, 8, 10),
-                          child: Text('No tags yet', style: _text(15, _muted)),
+                          child: Text('No tags yet', style: _text(13, _muted)),
                         );
                       }
                       final tag = tags[index];
@@ -324,7 +324,7 @@ extension _Panels on _LibraryViewState {
               children: [
                 SizedBox(
                   width: 96,
-                  child: Text(entry.key, style: _text(15, _muted)),
+                  child: Text(entry.key, style: _text(13, _muted)),
                 ),
                 Expanded(
                   child: Tooltip(
@@ -334,7 +334,7 @@ extension _Panels on _LibraryViewState {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.right,
-                      style: _text(15),
+                      style: _text(13),
                     ),
                   ),
                 ),
@@ -350,7 +350,7 @@ extension _Panels on _LibraryViewState {
     child: Row(
       children: [
         Expanded(
-          child: Text('Photo info', style: _text(19, _ink, FontWeight.w600)),
+          child: Text('Photo info', style: _text(16, _ink, FontWeight.w600)),
         ),
         _button(LucideIcons.x, 'Close photo info', () => _showInfo(false)),
       ],
@@ -373,7 +373,7 @@ extension _Panels on _LibraryViewState {
         if (photo == null)
           Expanded(
             child: Center(
-              child: Text('No photo selected', style: _text(16, _muted)),
+              child: Text('No photo selected', style: _text(14, _muted)),
             ),
           )
         else ...[
@@ -400,7 +400,7 @@ extension _Panels on _LibraryViewState {
                   widget.onEdit == null ? 'Open in Develop' : 'Edit photo',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _text(16, _ink, FontWeight.w600),
+                  style: _text(14, _ink, FontWeight.w600),
                 ),
               ),
             ),
@@ -440,7 +440,7 @@ extension _Panels on _LibraryViewState {
           message: photo.path,
           child: Text(
             photo.name,
-            style: _text(16, _ink, FontWeight.w600),
+            style: _text(14, _ink, FontWeight.w600),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -452,7 +452,7 @@ extension _Panels on _LibraryViewState {
             if (meta['width'] != null && meta['height'] != null)
               '${meta['width']} × ${meta['height']}',
           ].join('   ·   '),
-          style: _text(15, _muted),
+          style: _text(13, _muted),
         ),
         const SizedBox(height: 16),
         if (exposure.isNotEmpty) ...[
@@ -466,13 +466,13 @@ extension _Panels on _LibraryViewState {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(entry.key, style: _text(14, _muted)),
+                        Text(entry.key, style: _text(12, _muted)),
                         const SizedBox(height: 4),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
                             entry.value,
-                            style: _text(16, _ink, FontWeight.w600),
+                            style: _text(14, _ink, FontWeight.w600),
                           ),
                         ),
                       ],
@@ -493,12 +493,12 @@ extension _Panels on _LibraryViewState {
         const SizedBox(height: 8),
         Row(
           children: [
-            Text('Tags', style: _text(16, _ink, FontWeight.w600)),
+            Text('Tags', style: _text(14, _ink, FontWeight.w600)),
             const Spacer(),
             _button(LucideIcons.plus, 'Add tag to selection', _tag),
           ],
         ),
-        if (photo.tags.isEmpty) Text('No tags', style: _text(15, _muted)),
+        if (photo.tags.isEmpty) Text('No tags', style: _text(13, _muted)),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -517,7 +517,7 @@ extension _Panels on _LibraryViewState {
                       child: Text(
                         tag,
                         overflow: TextOverflow.ellipsis,
-                        style: _text(15),
+                        style: _text(13),
                       ),
                     ),
                     _button(

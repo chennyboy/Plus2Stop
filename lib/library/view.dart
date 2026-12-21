@@ -30,7 +30,7 @@ const _separator = SizedBox(
   child: VerticalDivider(width: 13, color: _line, thickness: 1),
 );
 TextStyle _text([
-  double size = 15,
+  double size = 13,
   Color color = _ink,
   FontWeight weight = FontWeight.w400,
 ]) => TextStyle(
@@ -288,10 +288,10 @@ class _LibraryViewState extends State<LibraryView> {
                 initialValue: rename == null ? '' : c.albums[rename],
                 autofocus: true,
                 maxLength: 80,
-                style: _text(14),
+                style: _text(12),
                 decoration: InputDecoration(
                   hintText: label,
-                  hintStyle: _text(14, _muted),
+                  hintStyle: _text(12, _muted),
                   errorText: duplicate
                       ? tagging
                             ? 'Already tagged'
@@ -370,7 +370,7 @@ class _LibraryViewState extends State<LibraryView> {
             name == null
                 ? 'Remove ${ids.length} ${ids.length == 1 ? 'photo' : 'photos'} and their edits, tags and ratings from this catalog? Original files will not be deleted.'
                 : 'Delete “$name”? All photos and edits will stay in the library.',
-            style: _text(14),
+            style: _text(12),
           ),
         ),
         actions: [
@@ -382,7 +382,7 @@ class _LibraryViewState extends State<LibraryView> {
             onPressed: () => Navigator.pop(context, true),
             child: Text(
               name == null ? 'Remove' : 'Delete',
-              style: _text(14, _red),
+              style: _text(12, _red),
             ),
           ),
         ],

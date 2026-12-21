@@ -193,7 +193,7 @@ class _Masks extends StatelessWidget {
                               const SizedBox(width: 10, height: 8),
                               Text(
                                 entry.value.$1,
-                                style: const TextStyle(fontSize: 15),
+                                style: const TextStyle(fontSize: 13),
                               ),
                             ],
                           ),
@@ -247,7 +247,7 @@ class _Masks extends StatelessWidget {
                                     child: Text(
                                       '${_maskTypes[masks[i]['type']]?.$1 ?? 'Mask'} ${i + 1}',
                                       style: TextStyle(
-                                        fontSize: 16,
+                                        fontSize: 14,
                                         color: i == selected ? _text : _muted,
                                         fontWeight: i == selected
                                             ? FontWeight.w500
@@ -344,7 +344,7 @@ class _Masks extends StatelessWidget {
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text(
                     'Invert',
-                    style: TextStyle(fontSize: 15, color: _text),
+                    style: TextStyle(fontSize: 13, color: _text),
                   ),
                   onChanged: (value) =>
                       update({'invert': value ?? false}, true),
